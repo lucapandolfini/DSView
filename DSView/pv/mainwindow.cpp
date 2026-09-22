@@ -1586,6 +1586,7 @@ namespace pv
     void MainWindow::on_signals_changed()
     {
         _view->signals_changed(NULL);
+        _trigger_widget->update_view();
     }
 
     void MainWindow::receive_trigger(quint64 trigger_pos)
@@ -1931,6 +1932,7 @@ namespace pv
             }
             case DSV_MSG_START_COLLECT_WORK:
             {
+                _trigger_widget->update_view();
                 update_toolbar_view_status();
                 _view->on_state_changed(false);
                 _protocol_widget->update_view_status();
@@ -1945,6 +1947,7 @@ namespace pv
             }
             case DSV_MSG_END_COLLECT_WORK:
             {
+                _trigger_widget->update_view();
                 update_toolbar_view_status();
                 _protocol_widget->update_view_status();   
                 break;

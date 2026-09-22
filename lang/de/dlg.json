@@ -1574,5 +1574,109 @@
     {
         "id": "IDS_DLG_DECODER_SHOW",
         "text": "Dekodierte Daten einblenden"
+    },
+    {
+        "id": "IDS_DLG_BUS_TITLE",
+        "text": "Parallelbus"
+    },
+    {
+        "id": "IDS_DLG_BUS_APPLY",
+        "text": "Übernehmen"
+    },
+    {
+        "id": "IDS_DLG_BUS_VALUE_HELP",
+        "text": "Hexwert (Präfix 0x optional). „Übernehmen“ ersetzt nur die Trigger der Datenkanäle."
+    },
+    {
+        "id": "IDS_DLG_BUS_PATTERN0",
+        "text": "Muster 0"
+    },
+    {
+        "id": "IDS_DLG_BUS_PATTERN1",
+        "text": "Muster 1"
+    },
+    {
+        "id": "IDS_DLG_BUS_NAME",
+        "text": "%1 (%2 Bit)"
+    },
+    {
+        "id": "IDS_DLG_BUS_VALUE",
+        "text": "Buswert (hex)"
+    },
+    {
+        "id": "IDS_DLG_BUS_EMPTY",
+        "text": "Weisen Sie im Parallel-Decoder mindestens einen Datenkanal zu."
+    },
+    {
+        "id": "IDS_DLG_BUS_INVALID",
+        "text": "Geben Sie einen Hexadezimalwert ein, zum Beispiel 0xA5."
+    },
+    {
+        "id": "IDS_DLG_BUS_RANGE",
+        "text": "Der Wert ist für diesen Bus zu groß."
+    },
+    {
+        "id": "IDS_DLG_BUS_UNMAPPED",
+        "text": "Nicht zugewiesene Busbits müssen den Wert 0 haben (wie im Decoder)."
+    },
+    {
+        "id": "IDS_DLG_BUS_UNAVAILABLE",
+        "text": "Ein zugewiesener Kanal ist deaktiviert oder im aktuellen Gerätemodus nicht verfügbar."
+    },
+    {
+        "id": "IDS_DLG_BUS_CONFLICT",
+        "text": "Zwei Busbits erfordern unterschiedliche Pegel auf demselben Kanal."
+    },
+    {
+        "id": "IDS_DLG_BUS_SIMPLE",
+        "text": "Einfacher Trigger · hex"
+    },
+    {
+        "id": "IDS_DLG_BUS_STAGE",
+        "text": "Stufe %1 · %2 · %3"
+    },
+    {
+        "id": "IDS_DLG_BUS_SELECT_STAGE",
+        "text": "Wählen Sie eine aktive Triggerstufe aus."
+    },
+    {
+        "id": "IDS_DLG_BUS_CUSTOM",
+        "text": "Benutzerdefiniert"
+    },
+    {
+        "id": "IDS_DLG_BUS_CONFIGURE",
+        "text": "Konfigurieren Sie einen Parallel-Decoder, um einen Bus-Triggerwert einzugeben."
+    },
+    {
+        "id": "IDS_DLG_BUS_ACQUIRING",
+        "text": "Während einer Erfassung können Bus-Trigger nicht bearbeitet werden."
+    },
+    {
+        "id": "IDS_DLG_BUS_TARGET",
+        "text": "Buswerte gelten für einfache Trigger und aktive Stufenmuster."
+    },
+    {
+        "id": "IDS_DLG_BUS_CUSTOM_HELP",
+        "text": "Die aktuellen Bits enthalten Flanken oder beliebige Werte (X). Ein Hexwert ersetzt sie durch feste Pegel."
+    },
+    {
+        "id": "IDS_DLG_BUS_EDGES",
+        "text": "Ersetzt %1 Flankenbedingung(en) auf Datenkanälen durch Pegel."
+    },
+    {
+        "id": "IDS_DLG_BUS_CHANGED",
+        "text": "Die Buszuordnung hat sich geändert. Prüfen Sie die Decoder-Kanäle und versuchen Sie es erneut."
+    },
+    {
+        "id": "IDS_DLG_BUS_CLEAR",
+        "text": "Löschen"
+    },
+    {
+        "id": "IDS_DLG_BUS_CLEAR_HELP",
+        "text": "Setzt die Datenkanäle dieses Busses im ausgewählten Triggermuster auf „beliebig“ (X)."
+    },
+    {
+        "id": "IDS_DLG_BUS_DONT_CARE",
+        "text": "Beliebig"
     }
 ]

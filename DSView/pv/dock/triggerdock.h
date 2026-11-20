@@ -134,7 +134,6 @@ private:
     QLabel *_bus_target;
     QLabel *_bus_status;
     QVector<trigger::DecoderBus> _buses;
-    trigger::ChannelPattern _acknowledged_simple_trigger;
     bool _applying_bus;
 
     QLabel *_position_label;

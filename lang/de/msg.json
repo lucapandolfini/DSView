@@ -24,10 +24,6 @@
         "text": "Information"
     },
     {
-        "id": "IDS_MSG_CONTINUE",
-        "text": "Weiter"
-    },
-    {
         "id": "IDS_MSG_AUTO_CALIB_START",
         "text": "Die automatische Kalibrierung wird gestartet. Keine Sonden anschließen. \nDies kann einen Moment dauern!"
     },
@@ -164,10 +160,6 @@
         "text": "Suchcursor an Endposition!"
     },
     {
-        "id": "IDS_MSG_TRIGGER",
-        "text": "Trigger"
-    },
-    {
         "id": "IDS_MSG_STREAM_NO_AD_TRIGGER",
         "text": "Stream-Modus unterstützt keinen erweiterten Trigger!"
     },
@@ -176,16 +168,8 @@
         "text": "Erweiterter Trigger benötigt DSLogic-Hardware-Unterstützung!"
     },
     {
-        "id": "IDS_MSG_SET_TRI_MULTI_CHANNEL",
-        "text": "Trigger auf mehreren Kanälen gesetzt!\nAufnahme wird nur ausgelöst, wenn alle gesetzten Kanäle zur gleichen Abtastzeit erfüllt sind"
-    },
-    {
         "id": "IDS_MSG_NOT_SHOW_AGAIN",
         "text": "Nicht mehr anzeigen"
-    },
-    {
-        "id": "IDS_MSG_CLEAR_TRIG",
-        "text": "Trigger löschen"
     },
     {
         "id": "IDS_MSG_IGNORE",

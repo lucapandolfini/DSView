@@ -26,6 +26,7 @@ window title and the About dialog show the fix revision of the build, e.g.
 - [Moving through a capture](#moving-through-a-capture)
 - [Logic trace display](#logic-trace-display)
 - [Event and state search](#event-and-state-search)
+- [Trigger setup](#trigger-setup)
 - [Editing a capture](#editing-a-capture)
 - [Protocol decoders](#protocol-decoders)
 - [Oscilloscope](#oscilloscope)
@@ -260,6 +261,25 @@ setup and hold times, pulse widths and counts.
 The full rules and more examples are in [doc/search.md](doc/search.md). The
 engine is checked against a sample-by-sample reference implementation by the
 test suite in `DSView/tests/search`.
+
+---
+
+## Trigger setup
+
+### Parallel bus trigger
+
+With a **Parallel** decoder set up, the trigger dock has a **Parallel bus**
+section: choose the bus, type a hex value (`0xA5`, or just `a5`) and press
+**Apply** or Enter. In simple mode it sets the High/Low buttons of the bus's
+data channels; in advanced mode it fills Pattern 0 or Pattern 1 of the stage
+being edited. **Clear** sets those channels back to don't care. D0 is the
+decoder's D0, whatever the order of the channels, and conditions on other
+channels, such as a clock edge, stay as they are. The field reads the trigger
+back in hex, or shows **Custom** when the bus's channels hold edges or a mix of
+levels and don't-care bits. The details are in
+[doc/parallel-trigger.md](doc/parallel-trigger.md), and the conversion is
+checked by the test in `DSView/tests/trigger`. From
+[mrehkopf/DSView](https://github.com/mrehkopf/DSView).
 
 ---
 

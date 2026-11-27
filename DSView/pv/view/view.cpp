@@ -2205,40 +2205,23 @@ Cursor* View::get_cursor_by_index(int index)
     return NULL;
 }
 
-// The samples [start, end) that stay when the data before (or after) sample
-// index is deleted, in whole words of 64 samples as the snapshot keeps them:
-// rounded outwards, so up to 63 samples on the deleted side stay.
-static bool kept_range(uint64_t index, bool before, uint64_t count,
-                       uint64_t &start, uint64_t &end)
+// The samples [start, end) that stay when the data before (or after) cursor
+// c is deleted: the cursor's own sample stays.
+static void kept_range(Cursor *c, bool before, uint64_t &start, uint64_t &end)
 {
-    if (before) {
-        start = index - index % 64;
-        end = count;
-    }
-    else {
-        start = 0;
-        end = index + 1;
-        if (end % 64 != 0)
-            end += 64 - end % 64;
-        end = min(end, count);
-    }
-
-    return start < end && !(start == 0 && end == count);
+    start = before ? c->index() : 0;
+    end = before ? UINT64_MAX : c->index() + 1;
 }
 
 bool View::can_delete_data(Cursor *c, bool before)
 {
-    if (c == NULL
-        || _device_agent->have_instance() == false
-        || _device_agent->get_work_mode() != LOGIC
-        || _session->is_working()
-        || _session->is_saving()
-        || _session->have_view_data() == false)
+    if (c == NULL)
         return false;
 
     uint64_t start;
     uint64_t end;
-    return kept_range(c->index(), before, _session->get_ring_sample_count(), start, end);
+    kept_range(c, before, start, end);
+    return _session->logic_crop_range(start, end);
 }
 
 void View::delete_data(Cursor *c, bool before)
@@ -2254,20 +2237,33 @@ void View::delete_data(Cursor *c, bool before)
         "This cannot be undone. Cursors in the deleted part are removed. "
         "The trigger, the other cursors and the decoders move with the data that stays.");
 
-    if (!MsgBox::Confirm(question, info))
+    if (!MsgBox::Confirm(question, info, NULL, this))
         return;
 
-    uint64_t start = before ? c->index() : 0;
-    uint64_t end = before ? UINT64_MAX : c->index() + 1;
-    const uint64_t old_trig = _session->get_trigger_pos();
+    // The confirmation ran an event loop: the cursor may be gone.
+    auto &cursors = get_cursorList();
+    if (std::find(cursors.begin(), cursors.end(), c) == cursors.end())
+        return;
+
+    uint64_t start;
+    uint64_t end;
+    kept_range(c, before, start, end);
     const double samples_per_pixel = _session->cur_snap_samplerate() * _scale;
 
     // Rounds start and end to what it keeps.
-    if (!_session->crop_logic_data(start, end))
+    const data::LogicSnapshot::CropResult result = _session->crop_logic_data(start, end);
+
+    if (result == data::LogicSnapshot::CropNoMemory) {
+        MsgBox::Show(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_MALLOC_ERROR), "Malloc Error"),
+                     L_S(STR_PAGE_MSG, S_ID(IDS_MSG_DELETE_DATA_NO_MEMORY),
+                         "Not enough memory to delete the data. Nothing was changed."),
+                     this);
+        return;
+    }
+    if (result != data::LogicSnapshot::CropDone)
         return;
 
     // Cursors in the deleted part go, the others move with the data.
-    auto &cursors = get_cursorList();
     for (auto it = cursors.begin(); it != cursors.end(); ) {
         const uint64_t index = (*it)->index();
         if (index < start || index >= end) {
@@ -2281,9 +2277,9 @@ void View::delete_data(Cursor *c, bool before)
     }
     make_cursors_order();
 
-    // The trigger, or none if it was deleted: the ruler then counts from
-    // the first sample.
-    if (old_trig >= start && old_trig < end) {
+    // The trigger, if it stayed. Without one, the ruler counts from the
+    // first sample.
+    if (_session->trigd()) {
         _trig_cursor->set_index(_session->get_trigger_pos());
     }
     else {
@@ -2303,7 +2299,7 @@ void View::delete_data(Cursor *c, bool before)
     }
     _search_cursor->set_index(_search_pos);
 
-    // The same data stays on screen; data_updated() applies the new
+    // The same samples stay on screen; data_updated() applies the new
     // timeline, which also limits the zoom and the scroll position.
     if (samples_per_pixel > 0)
         _x_offset -= (int64_t)floor(start / samples_per_pixel);

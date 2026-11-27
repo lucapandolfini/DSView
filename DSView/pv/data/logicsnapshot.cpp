@@ -1647,22 +1647,18 @@ void LogicSnapshot::init_channels(const std::vector<uint16_t> &ch_index, uint64_
     _channel_num = ch_index.size();
     _total_sample_count = total;
 
-    // One root node to spare: when total is a whole number of root nodes,
-    // append_cross_payload() looks one node past the last after the final
-    // word.
+    // One root node to spare: as soon as the last leaf block of a node
+    // fills, append_cross_payload() moves on to the next node.
     const uint64_t rootnode_size = (total + RootNodeSamples - 1) / RootNodeSamples + 1;
 
-    for (unsigned int i = 0; i < _channel_num; i++) {
-        std::vector<struct RootNode> root_vector(rootnode_size);
+    struct RootNode empty;
+    empty.tog = 0;
+    empty.first = 0;
+    empty.last = 0;
+    memset(empty.lbp, 0, sizeof(empty.lbp));
 
-        for (auto &rn : root_vector) {
-            rn.tog = 0;
-            rn.first = 0;
-            rn.last = 0;
-            memset(rn.lbp, 0, sizeof(rn.lbp));
-        }
-        _ch_data.push_back(root_vector);
-    }
+    for (unsigned int i = 0; i < _channel_num; i++)
+        _ch_data.push_back(std::vector<struct RootNode>(rootnode_size, empty));
 
     init_all();
     _last_ended = false;
@@ -1688,8 +1684,10 @@ void LogicSnapshot::read_words(uint64_t from, uint64_t count, int sig_index,
         const int block = get_block_index_with_sample(from + done, &offset);
         uint64_t avail = 0;
 
-        if (block < block_num)
-            avail = get_block_size(block) * 8 - min(offset, get_block_size(block) * 8);
+        if (block < block_num) {
+            const uint64_t size = get_block_size(block) * 8;
+            avail = size - min(offset, size);
+        }
 
         if (avail == 0) {
             // Past the data: cannot happen for a valid range, but never spin.
@@ -1711,7 +1709,7 @@ void LogicSnapshot::read_words(uint64_t from, uint64_t count, int sig_index,
     }
 }
 
-bool LogicSnapshot::crop(uint64_t start, uint64_t end)
+LogicSnapshot::CropResult LogicSnapshot::crop(uint64_t start, uint64_t end)
 {
     std::vector<uint16_t> ch_index;
     uint64_t count = 0;
@@ -1723,29 +1721,28 @@ bool LogicSnapshot::crop(uint64_t start, uint64_t end)
 
     if (ch_index.empty() || start >= end || end > count
         || start % Scale != 0 || end % Scale != 0)
-        return false;
+        return CropInvalid;
 
     const uint64_t keep = end - start;
     const unsigned int chans = ch_index.size();
 
-    // Fed through the capture path, a chunk at a time, so the new snapshot
-    // builds its mipmaps and drops blocks without edges as a capture does.
-    // A chunk is chans x 256 KiB.
+    // Fed through the capture path, a chunk at a time, so the copy builds
+    // its mipmaps and drops blocks without edges as a capture does. A chunk
+    // is chans x 256 KiB.
     const uint64_t chunk_samples = LeafBlockSamples / 8;
     std::vector<uint64_t> buf;
+    LogicSnapshot cropped;
+    bool failed = false;
 
     try {
         buf.resize(chunk_samples / Scale * chans);
+        cropped.init_channels(ch_index, keep);
     }
     catch (const std::bad_alloc&) {
-        dsv_err("LogicSnapshot::crop, Malloc memory failed!");
-        return false;
+        failed = true;
     }
 
-    LogicSnapshot cropped;
-    cropped.init_channels(ch_index, keep);
-
-    for (uint64_t pos = 0; pos < keep; pos += chunk_samples)
+    for (uint64_t pos = 0; !failed && pos < keep; pos += chunk_samples)
     {
         const uint64_t n = min(chunk_samples, keep - pos);
 
@@ -1757,9 +1754,21 @@ bool LogicSnapshot::crop(uint64_t start, uint64_t end)
         memset(&logic, 0, sizeof(logic));
         logic.format = LA_CROSS_DATA;
         logic.length = n / 8 * chans;
+        logic.unitsize = 1;
         logic.data = buf.data();
         cropped.append_payload(logic);
+
+        // A block that could not be allocated is missing from the copy.
+        failed = cropped.memory_failed();
     }
+
+    if (failed) {
+        dsv_err("LogicSnapshot::crop, Malloc memory failed!");
+        // The destructor leaves the blocks alone.
+        cropped.free_data();
+        return CropNoMemory;
+    }
+
     cropped.capture_ended();
 
     std::lock_guard<std::mutex> lock(_mutex);
@@ -1787,8 +1796,8 @@ bool LogicSnapshot::crop(uint64_t start, uint64_t end)
         _cur_ref_block_indexs[i].lbp_index = 0;
     }
 
-    // cropped now holds no blocks (its destructor would not free them).
-    return true;
+    // cropped holds no blocks now.
+    return CropDone;
 }
 
 } // namespace data

@@ -119,19 +119,26 @@ pictures it was added to the fork's build.
   showed more than is left).
 - The trigger, the other cursors and the search mark move with the data, so
   the ruler reads the same times as before. A trigger in the deleted part is
-  removed, and the ruler then counts from the first sample. Cursors in the
+  removed: the capture no longer counts as triggered (also for the control
+  interface), and the ruler then counts from the first sample. Cursors in the
   deleted part are removed and the others renumbered.
 - The decoders run again over the data that stays. A decode region set in a
-  decoder's options moves with the data; if it was deleted, the decoder
-  covers all the data.
+  decoder's options moves with the data. A bound of the region that falls in
+  the deleted part moves to the start or end of the data, and forgets the
+  cursor it was set from; if the whole region was deleted, the decoder covers
+  all the data.
 - The cut falls on a whole word of 64 samples, as the data is kept in such
   words and a Save with Start/End cursors also rounds to them. It is rounded
   away from the cursor, so the cursor's sample always stays, along with up
   to 63 samples on the deleted side.
 - Saving afterwards writes the shorter capture, with the trigger position
   moved to match. A file opened from disk is not changed until it is saved.
-- Not available while a capture runs or while data is being saved: the
-  items are greyed out.
+- The part that stays is copied before the old data is freed, so for a while
+  it needs that much memory again. If there is not enough, nothing is
+  deleted and DSView says so.
+- Not available while a capture runs or while data is being saved, or for
+  data that ends inside a word of 64 samples (no capture does): the items are
+  greyed out.
 
 ![Function to delete the data before or after a time marker](doc/changelog/dsview-delete-data.png)
 

@@ -410,28 +410,35 @@ namespace pv
         return _view_data->get_logic()->get_ring_sample_count() * 1.0 / cur_snap_samplerate();
     }
 
-    bool SigSession::crop_logic_data(uint64_t &start, uint64_t &end)
+    bool SigSession::logic_crop_range(uint64_t &start, uint64_t &end)
     {
         if (_device_agent.have_instance() == false
             || _device_agent.get_work_mode() != LOGIC
             || is_working() || _is_saving || !have_view_data())
             return false;
 
-        LogicSnapshot *logic = _view_data->get_logic();
-        const uint64_t count = logic->get_ring_sample_count();
+        const uint64_t count = _view_data->get_logic()->get_ring_sample_count();
 
         start -= start % 64;
         end = std::min(end, count);
         if (end % 64 != 0)
             end = std::min(end + 64 - end % 64, count);
 
-        if (start >= end || (start == 0 && end == count))
-            return false;
+        // The snapshot copies whole words. Data that ends inside a word
+        // (captures end on one) could not keep its end, so it isn't cropped.
+        return start < end && !(start == 0 && end == count) && end % 64 == 0;
+    }
+
+    data::LogicSnapshot::CropResult SigSession::crop_logic_data(uint64_t &start, uint64_t &end)
+    {
+        if (!logic_crop_range(start, end))
+            return data::LogicSnapshot::CropInvalid;
 
         // The decoders read the data that is about to be replaced.
         clear_all_decode_task2();
 
-        const bool cropped = logic->crop(start, end);
+        const data::LogicSnapshot::CropResult result = _view_data->get_logic()->crop(start, end);
+        const bool cropped = result == data::LogicSnapshot::CropDone;
 
         if (cropped)
         {
@@ -442,7 +449,14 @@ namespace pv
             _capture_data->_cur_samplelimits = kept;
 
             uint64_t &trig = _view_data->_trig_pos;
-            trig = (trig >= start && trig < end) ? trig - start : 0;
+            if (_trigger_flag && trig >= start && trig < end) {
+                trig -= start;
+            }
+            else {
+                // The trigger was deleted: the data has none now.
+                trig = 0;
+                _trigger_flag = false;
+            }
         }
 
         // Decode again, over what is there now.
@@ -458,11 +472,12 @@ namespace pv
             add_decode_task(de);
         }
 
+        // The search results and measurements are cleared.
         if (cropped)
             _callback->trigger_message(DSV_MSG_DATA_POOL_CHANGED);
 
         data_updated();
-        return cropped;
+        return result;
     }
 
     double SigSession::cur_view_time()

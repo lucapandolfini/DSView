@@ -1750,27 +1750,11 @@ void Viewport::onLogicMouseRelease(QMouseEvent *event)
         {
             const int drag = abs(event->pos().x() - _mouse_down_point.x());
             if (drag <= ClickMaxDrag) {
-                // A right click, not a zoom. On a cursor: its menu (delete the
-                // data before or after it). Elsewhere: offer to copy the
-                // annotation under the mouse.
+                // A right click, not a zoom. A right click on a cursor opens
+                // its menu, on an annotation it offers to copy its text.
                 set_action(NO_ACTION);
                 if (event->button() == Qt::RightButton) {
-                    Cursor *near = NULL;
-                    int64_t best = HitCursorMargin + 1;
-
-                    if (_view.cursors_shown()) {
-                        for (auto c : _view.get_cursorList()) {
-                            const int64_t d = qAbs((int64_t)_view.index2pixel(c->index()) - event->pos().x());
-                            if (d < best) {
-                                best = d;
-                                near = c;
-                            }
-                        }
-                    }
-
-                    if (near != NULL)
-                        _view.show_cursor_menu(near, QCursor::pos());
-                    else
+                    if (!show_cursor_menu_at(event->pos()))
                         show_annotation_menu(event->pos());
                 }
                 break;
@@ -1790,6 +1774,30 @@ void Viewport::onLogicMouseRelease(QMouseEvent *event)
         default:
             break;
     }
+}
+
+bool Viewport::show_cursor_menu_at(const QPoint &pos)
+{
+    if (!_view.cursors_shown())
+        return false;
+
+    // The nearest cursor line within reach.
+    Cursor *near = NULL;
+    int64_t best = HitCursorMargin + 1;
+
+    for (auto c : _view.get_cursorList()) {
+        const int64_t d = qAbs((int64_t)_view.index2pixel(c->index()) - pos.x());
+        if (d < best) {
+            best = d;
+            near = c;
+        }
+    }
+
+    if (near == NULL)
+        return false;
+
+    _view.show_cursor_menu(near, QCursor::pos());
+    return true;
 }
 
 void Viewport::onDsoMouseRelease(QMouseEvent *event)

@@ -62,6 +62,9 @@ LogicSnapshot::LogicSnapshot() :
     _loop_offset = 0;
     _able_free = true;
     _is_search_stop = false;
+    _lst_free_block_index = 0;
+    // The capture state as after init(), which first_payload() builds on.
+    init_all();
 }
 
 LogicSnapshot::~LogicSnapshot()

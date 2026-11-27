@@ -230,5 +230,17 @@
     {
         "id": "IDS_TOOLBAR_GO_END_TIP",
         "text": "Zum Ende der Aufnahme springen, der Zoom bleibt"
+    },
+    {
+        "id": "IDS_TOOLBAR_FUNCTION_CHMEASURE",
+        "text": "Kanal-Kanal-Messung"
+    },
+    {
+        "id": "IDS_TOOLBAR_FUNCTION_HISTOGRAM",
+        "text": "Histogramm"
+    },
+    {
+        "id": "IDS_TOOLBAR_FUNCTION_REFERENCE",
+        "text": "Referenz"
     }
 ]

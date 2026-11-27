@@ -159,6 +159,12 @@ void LogicSnapshot::first_payload(const sr_datafeed_logic &logic, uint64_t total
         if (_is_loop){
             rootnode_size += 2;
         }
+        else{
+            // As soon as the last leaf block of a node fills,
+            // append_cross_payload() moves on to the first block of the next
+            // node, so a capture that fills its last node needs one more
+            rootnode_size += 1;
+        }
 
         for (const GSList *l = channels; l; l = l->next) {
             sr_channel *const probe = (sr_channel*)l->data;
@@ -1650,8 +1656,9 @@ void LogicSnapshot::init_channels(const std::vector<uint16_t> &ch_index, uint64_
     _channel_num = ch_index.size();
     _total_sample_count = total;
 
-    // One root node to spare: as soon as the last leaf block of a node
-    // fills, append_cross_payload() moves on to the next node.
+    // One root node to spare, as in first_payload(): as soon as the last
+    // leaf block of a node fills, append_cross_payload() moves on to the
+    // next node.
     const uint64_t rootnode_size = (total + RootNodeSamples - 1) / RootNodeSamples + 1;
 
     struct RootNode empty;

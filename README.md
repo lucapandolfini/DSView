@@ -60,15 +60,13 @@ The Schildkroet fork tracks upstream DSView and adds the following.
 - **I3C** (SDR mode), **SMBus/PMBus**, **SENT (SAE J2716)**, **DShot** and **HDQ**.
 - **MAX7219** daisy-chain support, an optional **I²C glitch filter**, and a much faster **JTAG** decoder.
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full per-version change list.
-
 # Status
 
 The DSView software is in a usable state and has official tarball releases. However, it is still a work in progress. Some basic functionality is available and working, but other things are always on the TODO list.
 
 # Download
 
-Pre-built binaries are available on the [releases page](https://github.com/Schildkroet/DSView/releases).
+Pre-built binaries are available on the [releases page](https://github.com/lucapandolfini/DSView/releases).
 
 # Useful links
 

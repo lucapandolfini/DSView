@@ -636,7 +636,7 @@ endif()
 
 
 add_definitions(${QT_DEFINITIONS})
-add_definitions(-Wall -Wextra -Wno-return-type -Wno-ignored-qualifiers)
+add_definitions(-Wall -Wextra -Wno-ignored-qualifiers)
 
 if(NOT DISABLE_WERROR)
         add_definitions(-Werror)

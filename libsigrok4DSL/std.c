@@ -95,7 +95,7 @@ SR_PRIV int std_session_send_df_header(const struct sr_dev_inst *sdi,
 	header.feed_version = 1;
 	gettimeofday(&header.starttime, NULL);
 
-	if ((ret = ds_data_forward(sdi, &packet)) < 0) {
+	if ((ret = ds_data_forward(sdi, &packet)) != SR_OK) {
 		sr_err("%sFailed to send header packet: %d.", prefix, ret);
 		return ret;
 	}
@@ -141,12 +141,12 @@ SR_PRIV int std_hw_dev_acquisition_stop_serial(struct sr_dev_inst *sdi,
 
 	sr_dbg("%sStopping acquisition.", prefix);
 
-	if ((ret = sr_source_remove(serial->fd)) < 0) {
+	if ((ret = sr_source_remove(serial->fd)) != SR_OK) {
 		sr_err("%sFailed to remove source: %d.", prefix, ret);
 		return ret;
 	}
 
-	if ((ret = hw_dev_close_fn(sdi)) < 0) {
+	if ((ret = hw_dev_close_fn(sdi)) != SR_OK) {
 		sr_err("%sFailed to close device: %d.", prefix, ret);
 		return ret;
 	}
@@ -156,7 +156,7 @@ SR_PRIV int std_hw_dev_acquisition_stop_serial(struct sr_dev_inst *sdi,
 	packet.type = SR_DF_END;
     packet.status = SR_PKT_OK;
 	packet.payload = NULL;
-	if ((ret = ds_data_forward(cb_data, &packet)) < 0) {
+	if ((ret = ds_data_forward(cb_data, &packet)) != SR_OK) {
 		sr_err("%sFailed to send SR_DF_END packet: %d.", prefix, ret);
 		return ret;
 	}

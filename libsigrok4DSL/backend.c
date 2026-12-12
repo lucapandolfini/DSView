@@ -301,17 +301,17 @@ SR_PRIV int sr_init(struct sr_context **ctx)
 		return SR_ERR;
 	}
 
-	if (sanity_check_all_drivers() < 0) {
+	if (sanity_check_all_drivers() != SR_OK) {
 		sr_err("Internal driver error(s), aborting.");
 		return ret;
 	}
 
-	if (sanity_check_all_input_modules() < 0) {
+	if (sanity_check_all_input_modules() != SR_OK) {
 		sr_err("Internal input module error(s), aborting.");
 		return ret;
 	}
 
-	if (sanity_check_all_output_modules() < 0) {
+	if (sanity_check_all_output_modules() != SR_OK) {
 		sr_err("Internal output module error(s), aborting.");
 		return ret;
 	}

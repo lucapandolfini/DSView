@@ -2179,7 +2179,29 @@ static unsigned int get_single_buffer_time(const struct DSL_context *devc)
         return 20;
 }
 
+/*
+ * How much time the stream transfers queued at once can hold. Only the size of
+ * a single transfer (above) sets how soon data reaches the screen; the queue
+ * is the slack for moments when DSView does not take the data at once, before
+ * the device's FIFO overflows. USB 2 devices have 200 ms of it: at USB 2's
+ * ~40 MB/s that is about 8 MB, half the 16 MB Linux allows for all pending
+ * USB transfers by default (usbfs_memory_mb). USB 3 devices stream up to
+ * several hundred MB/s, so their 40 ms already comes close to that limit.
+ */
 static unsigned int get_total_buffer_time(const struct DSL_context *devc)
+{
+    if (devc->profile->usb_speed == LIBUSB_SPEED_SUPER)
+        return 40;
+    else
+        return 200;
+}
+
+/*
+ * The stream-mode poll interval is based on this time rather than on the
+ * queue above, so that a larger queue does not slow the idle polls for
+ * progress and overflow (MAX_EMPTY_POLL of them).
+ */
+static unsigned int get_poll_buffer_time(const struct DSL_context *devc)
 {
     if (devc->profile->usb_speed == LIBUSB_SPEED_SUPER)
         return 40;
@@ -2233,24 +2255,43 @@ static size_t get_buffer_size(const struct sr_dev_inst *sdi)
         return (s + 511ULL) & ~511ULL;
 }
 
+/* Stream transfers that hold ms milliseconds of data, at most NUM_SIMUL_TRANSFERS. */
+static unsigned int stream_transfers_for(const struct sr_dev_inst *sdi, unsigned int ms)
+{
+    struct DSL_context *devc = sdi->priv;
+    unsigned int n = ceil(ms * 1.0f * to_bytes_per_ms(devc) / get_buffer_size(sdi));
+
+    if (n < 1)
+        n = 1;
+    if (n > NUM_SIMUL_TRANSFERS)
+        n = NUM_SIMUL_TRANSFERS;
+    return n;
+}
+
 static unsigned int get_number_of_transfers(const struct sr_dev_inst *sdi)
 {
-    unsigned int n;
     struct DSL_context *devc;
     devc = sdi->priv;
 
-    #ifndef _WIN32
-    /* Total buffer size should be able to hold about 100ms of data. */
-    n = (devc->stream) ? ceil(get_total_buffer_time(devc) * 1.0f * to_bytes_per_ms(devc) / get_buffer_size(sdi)) : 1;
-    #else
-    n = (devc->stream) ? ceil(get_total_buffer_time(devc) * 1.0f * to_bytes_per_ms(devc) / get_buffer_size(sdi)) :
-        (devc->profile->usb_speed == LIBUSB_SPEED_SUPER) ? 16 : 4;
-    #endif
+    if (devc->stream)
+        return stream_transfers_for(sdi, get_total_buffer_time(devc));
 
-    if (n > NUM_SIMUL_TRANSFERS)
-        return NUM_SIMUL_TRANSFERS;
-
-    return n;
+#ifdef _WIN32
+    return (devc->profile->usb_speed == LIBUSB_SPEED_SUPER) ? 16 : 4;
+#else
+    /*
+     * Reading a finished capture back from the device memory (logic buffer
+     * mode): with one 1 MB transfer at a time the bus idled while each block
+     * was handed to DSView. Several queued transfers keep it busy, as on
+     * Windows; receive_transfer() cancels the ones left once all the data is
+     * in. 8 MB at USB 3 stays well inside Linux's default 16 MB for pending
+     * USB transfers. The oscilloscope keeps one transfer per frame: its
+     * calibration changes settings between frames.
+     */
+    if (sdi->mode == LOGIC)
+        return (devc->profile->usb_speed == LIBUSB_SPEED_SUPER) ? 8 : 4;
+    return 1;
+#endif
 }
 
 SR_PRIV unsigned int dsl_get_timeout(const struct sr_dev_inst *sdi)
@@ -2260,13 +2301,12 @@ SR_PRIV unsigned int dsl_get_timeout(const struct sr_dev_inst *sdi)
     struct DSL_context *devc;
     devc = sdi->priv;
 
-    total_size = get_buffer_size(sdi) * get_number_of_transfers(sdi);
-    timeout = total_size / to_bytes_per_ms(devc);
+    if (!devc->stream)
+        return 20;
 
-    if (devc->stream)
-        timeout += timeout / 4; /* Leave a headroom of 25% percent. */
-    else
-        timeout = 20;
+    total_size = get_buffer_size(sdi) * stream_transfers_for(sdi, get_poll_buffer_time(devc));
+    timeout = total_size / to_bytes_per_ms(devc);
+    timeout += timeout / 4; /* Leave a headroom of 25% percent. */
 
     /* Callers use this as a poll/sleep interval; the integer division above
      * truncates to 0 for small buffers at high sample rates, which would turn
@@ -2587,6 +2627,11 @@ static void receive_transfer(struct libusb_transfer *transfer)
             !devc->is_loop &&
             devc->num_bytes >= devc->actual_bytes) {
             devc->status = DSL_STOP;
+#ifndef _WIN32
+            /* All the data is in: the other queued transfers (see
+             * get_number_of_transfers()) would wait for more forever. */
+            cancel_pending_transfers(devc);
+#endif
         } else if ((sdi->mode == DSO && devc->instant) &&
                    devc->limit_samples &&
                    devc->num_samples >= devc->actual_samples) {

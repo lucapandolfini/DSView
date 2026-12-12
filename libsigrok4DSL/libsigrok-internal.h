@@ -77,6 +77,9 @@ struct sr_context {
 	int (*listen_hotplug_ext)(struct sr_context *ctx);
 	int (*close_hotplug_ext)(struct sr_context *ctx);
 	int (*hotplug_wait_timout_ext)(struct sr_context *ctx);
+	/* A capture services libusb's events: the hotplug wait leaves them alone
+	 * (see usb_hotplug_process_proc() in lib_main.c). */
+	int hotplug_skip_usb_events;
 };
 
 static const struct sr_dev_mode sr_mode_list[] =

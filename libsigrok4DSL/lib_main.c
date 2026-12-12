@@ -65,6 +65,7 @@ struct sr_lib_context
 	int callback_thread_count;
 	int is_delay_destory_actived_device;
 	int is_stop_by_detached;
+	int release_detached_flag;
 	int transaction_id;
 	int transaction_command;
 	int last_error;
@@ -104,6 +105,7 @@ static struct sr_lib_context lib_ctx = {
 	.callback_thread_count = 0,
 	.is_delay_destory_actived_device = 0,
 	.is_stop_by_detached = 0,
+	.release_detached_flag = 0,
 	.transaction_id = 0,
 	.transaction_command = DEV_TRANS_NONE,
 	.last_error = SR_OK,
@@ -1346,7 +1348,11 @@ static void hotplug_event_listen_callback(struct libusb_context *ctx, struct lib
 		{
 			sr_info("The collecting device is detached, will stop the collect thread.");
 			lib_ctx.is_stop_by_detached = 1;
-			ds_release_actived_device();
+			/* Not here: libusb runs this callback on whichever thread services
+			 * its events, which during a capture is the collect thread itself.
+			 * ds_release_actived_device() waits for that thread to end, and
+			 * destroys the session it is running. The hotplug thread does it. */
+			lib_ctx.release_detached_flag = 1;
 		}
 
 		/**
@@ -1484,6 +1490,14 @@ static void process_detach_event()
 	}	
 }
 
+/* A USB device is capturing: its capture services libusb's events. */
+static int usb_capture_running(void)
+{
+	struct sr_dev_inst *dev = lib_ctx.actived_device_instance;
+
+	return ds_is_collecting() && dev != NULL && dev->dev_type == DEV_TYPE_USB;
+}
+
 static gpointer usb_hotplug_process_proc(gpointer data)
 {
 	(void)data;
@@ -1494,7 +1508,19 @@ static gpointer usb_hotplug_process_proc(gpointer data)
 
 	while (!lib_ctx.lib_exit_flag)
 	{
+		/* During a USB device's capture, the collect thread (or the driver's
+		 * USB thread on Windows) services libusb's events. Servicing them here
+		 * as well ran the capture's transfer callbacks on this thread too,
+		 * alongside the capture code. libusb's hotplug events then arrive on
+		 * that thread; the callback above only records them for this loop.
+		 * The Windows device notifications are still read here. */
+		lib_ctx.sr_ctx->hotplug_skip_usb_events = usb_capture_running();
 		sr_hotplug_wait_timout(lib_ctx.sr_ctx);
+
+		if (lib_ctx.release_detached_flag){
+			lib_ctx.release_detached_flag = 0;
+			ds_release_actived_device();
+		}
 
 		if (lib_ctx.attach_event_flag){
 			process_attach_event(1);

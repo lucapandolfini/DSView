@@ -458,7 +458,8 @@ SR_PRIV void sr_hotplug_wait_timout(struct sr_context *ctx)
 		return;
 	}
 
-	libusb_handle_events_timeout(ctx->libusb_ctx, &ctx->hotplug_tv);
+	if (!ctx->hotplug_skip_usb_events)
+		libusb_handle_events_timeout(ctx->libusb_ctx, &ctx->hotplug_tv);
 }
 
 /** @} */

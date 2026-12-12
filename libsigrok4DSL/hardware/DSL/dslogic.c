@@ -1387,6 +1387,7 @@ static int receive_data(int fd, int revents, const struct sr_dev_inst *sdi)
 
     tv.tv_sec = tv.tv_usec = 0;
     libusb_handle_events_timeout_completed(drvc->sr_ctx->libusb_ctx, &tv, &completed);
+    dsl_cancel_stalled_transfers(sdi);
 
     if (devc->trf_completed)
         devc->empty_poll_count = 0;
@@ -1453,6 +1454,9 @@ static gpointer usb_event_thread(gpointer data)
         /* Wait for any USB event. A nonzero completion flag skips the wait
          * entirely and makes this thread busy-loop while awaiting a trigger. */
         libusb_handle_events_timeout_completed(sr_ctx->libusb_ctx, &tv, NULL);
+        /* A stopped capture leaves this thread reaping its transfers: it
+         * also cancels them if the device stops answering. */
+        dsl_cancel_stalled_transfers(sdi);
     }
 
     sr_dbg("%s: exit usb event handling thread.", __func__);
@@ -1492,6 +1496,7 @@ static int dev_acquisition_start(struct sr_dev_inst *sdi, void *cb_data)
     devc->actual_samples = (devc->limit_samples + SAMPLES_ALIGN) & ~SAMPLES_ALIGN;
     devc->actual_bytes = devc->actual_samples / DSLOGIC_ATOMIC_SAMPLES * dsl_en_ch_num(sdi) * DSLOGIC_ATOMIC_SIZE;
 	devc->abort = FALSE;
+    dsl_reset_capture_state(devc);
     devc->mstatus_valid = FALSE;
     devc->mstatus.captured_cnt0 = 0;
     devc->mstatus.captured_cnt1 = 0;
@@ -1546,8 +1551,10 @@ static int dev_acquisition_start(struct sr_dev_inst *sdi, void *cb_data)
     if(lupfd != NULL) {
         for (i = 0; lupfd[i]; i++);
 
-        if (!(devc->usbfd = g_try_malloc0(sizeof(struct libusb_pollfd) * (i + 1)))){
+        if (!(devc->usbfd = g_try_malloc0(sizeof(*devc->usbfd) * (i + 1)))){
             sr_err("%s,ERROR:failed to alloc memory.", __func__);
+            g_free(lupfd);
+            dsl_abort_start(sdi);
             return SR_ERR;
         }
 
@@ -1568,6 +1575,7 @@ static int dev_acquisition_start(struct sr_dev_inst *sdi, void *cb_data)
         devc->usb_thread = g_thread_new("dslogic-usb-poll", usb_event_thread, sdi);
         if(!devc->usb_thread) {
             sr_err("%s: Failed to create usb event thread.", __func__);
+            dsl_abort_start(sdi);
             return SR_ERR;
         }
         /* Add source with dummy fd, so session has something to spin on
@@ -1578,8 +1586,9 @@ static int dev_acquisition_start(struct sr_dev_inst *sdi, void *cb_data)
     wr_cmd.header.dest = DSL_CTL_START;
     wr_cmd.header.size = 0;
     if ((ret = command_ctl_wr(usb->devhdl, wr_cmd)) != SR_OK) {
-        devc->status = DSL_ERROR;
-        devc->abort = TRUE;
+        /* Reap the submitted transfers here, and stop polling for them. */
+        dsl_abort_start(sdi);
+        remove_sources(devc);
         return ret;
     }
     devc->status = DSL_START;

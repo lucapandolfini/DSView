@@ -1482,6 +1482,15 @@ struct DSL_context {
 
     uint64_t ext_samplerate;
 
+    /* When the capture was told to stop, and when the last transfer came
+     * back (monotonic µs): see dsl_cancel_stalled_transfers(). */
+    gint64 abort_time;
+    gint64 last_transfer_time;
+    /* The pending transfers were cancelled: once is enough. */
+    gboolean transfers_cancelled;
+    /* No SR_DF_END for this capture: its start failed before the header. */
+    gboolean quiet_end;
+
     GThread *usb_thread;
     gboolean usb_thread_quit;
 };
@@ -1693,6 +1702,9 @@ SR_PRIV int dsl_dev_status_get(const struct sr_dev_inst *sdi, struct sr_status *
 SR_PRIV unsigned int dsl_get_timeout(const struct sr_dev_inst *sdi);
 SR_PRIV void dsl_stop_usb_event_thread(const struct sr_dev_inst *sdi);
 SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi);
+SR_PRIV void dsl_reset_capture_state(struct DSL_context *devc);
+SR_PRIV void dsl_abort_start(const struct sr_dev_inst *sdi);
+SR_PRIV void dsl_cancel_stalled_transfers(const struct sr_dev_inst *sdi);
 SR_PRIV int dsl_header_size(const struct DSL_context *devc);
 
 SR_PRIV int dsl_destroy_device(struct sr_dev_inst *sdi);

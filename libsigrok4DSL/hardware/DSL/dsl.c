@@ -2128,6 +2128,7 @@ SR_PRIV int dsl_dev_acquisition_stop(const struct sr_dev_inst *sdi, void *cb_dat
 
     if (!devc->abort) {
         devc->abort = TRUE;
+        devc->abort_time = g_get_monotonic_time();
         dsl_wr_reg(sdi, CTR0_ADDR, bmFORCE_RDY);
         sr_info("Send command:\"bmFORCE_RDY\"");
     }
@@ -2277,18 +2278,37 @@ static void finish_acquisition(struct DSL_context *devc)
 {
     struct sr_datafeed_packet packet;
 
-    sr_info("%s: send SR_DF_END packet", __func__);
-    /* Terminate session. */
-    packet.type = SR_DF_END;
-    packet.status = SR_PKT_OK;
-    ds_data_forward(devc->cb_data, &packet);
+    /* A capture whose start failed sent no header: DSView would take an end
+     * packet for a finished capture, and decode it. */
+    if (!devc->quiet_end) {
+        sr_info("%s: send SR_DF_END packet", __func__);
+        /* Terminate session. */
+        packet.type = SR_DF_END;
+        packet.status = SR_PKT_OK;
+        ds_data_forward(devc->cb_data, &packet);
+    }
 
     if (devc->num_transfers != 0) {
         devc->num_transfers = 0;
         g_free(devc->transfers);
+        devc->transfers = NULL;
     }
 
     devc->status = DSL_FINISH;
+}
+
+/* Cancel every transfer still pending. Their callbacks then run with
+ * LIBUSB_TRANSFER_CANCELLED and free them as usual. */
+static void cancel_pending_transfers(struct DSL_context *devc)
+{
+    unsigned int i;
+
+    if (devc->transfers == NULL)
+        return;
+    for (i = 0; i < devc->num_transfers; i++) {
+        if (devc->transfers[i] != NULL)
+            libusb_cancel_transfer(devc->transfers[i]);
+    }
 }
 
 static void free_transfer(struct libusb_transfer *transfer, int force)
@@ -2325,10 +2345,12 @@ static void resubmit_transfer(struct libusb_transfer *transfer)
     if ((ret = libusb_submit_transfer(transfer)) == LIBUSB_SUCCESS)
         return;
 
-    free_transfer(transfer, 0);
-    /* TODO: Stop session? */
-
     sr_err("%s: %s", __func__, libusb_error_name(ret));
+
+    /* Forced: in loop mode free_transfer() does not count a transfer freed
+     * during the capture, and a failed resubmit then left the capture waiting
+     * for it forever. The capture goes on with the other transfers. */
+    free_transfer(transfer, 1);
 }
 
 static void get_measure(const struct sr_dev_inst *sdi, uint8_t *buf, uint32_t offset)
@@ -2432,6 +2454,10 @@ static void receive_transfer(struct libusb_transfer *transfer)
     struct DSL_context *devc = transfer->user_data;
     struct sr_dev_inst *sdi = devc->cb_data;
 
+    /* Only logic data has a length to count; for the other modes it stays 0. */
+    logic.length = 0;
+    devc->last_transfer_time = g_get_monotonic_time();
+
     if (devc->status == DSL_START)
         devc->status = DSL_DATA;
 
@@ -2444,6 +2470,12 @@ static void receive_transfer(struct libusb_transfer *transfer)
     switch (transfer->status) {
     case LIBUSB_TRANSFER_COMPLETED:
     case LIBUSB_TRANSFER_TIMED_OUT: /* We may have received some data though. */
+        break;
+    case LIBUSB_TRANSFER_CANCELLED:
+        /* Cancelled by this driver: past the end of the data, or after a stop
+         * the device did not finish. Whatever it holds is not wanted. */
+        if (devc->status == DSL_DATA)
+            devc->status = DSL_STOP;
         break;
     default:
         sr_err("%s: transfer failed, libusb status %d after %d bytes", __func__,
@@ -2538,7 +2570,7 @@ static void receive_transfer(struct libusb_transfer *transfer)
         if ((devc->limit_samples && (devc->num_bytes < devc->actual_bytes || devc->is_loop) )
            || sdi->mode != LOGIC)
         {
-            if (!devc->is_loop){
+            if (sdi->mode == LOGIC && !devc->is_loop){
                 const uint64_t remain_length= devc->actual_bytes - devc->num_bytes;
                 logic.length = min(logic.length, remain_length);
             }
@@ -2589,6 +2621,7 @@ static void receive_header(struct libusb_transfer *transfer)
     devc = transfer->user_data;
     sdi = devc->cb_data;
     trigger_pos = (struct ds_trigger_pos *)transfer->buffer;
+    devc->last_transfer_time = g_get_monotonic_time();
 
     if (devc->status != DSL_ABORT)
         devc->status = DSL_ERROR;
@@ -2655,9 +2688,16 @@ SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi)
     devc->transfers = g_try_malloc0(sizeof(*devc->transfers) * (num_transfers + 1));
     if (!devc->transfers) {
         sr_err("%s: USB transfer malloc failed.", __func__);
+        g_free(trigger_pos);
         return SR_ERR_MALLOC;
     }
-    transfer = libusb_alloc_transfer(0);
+    if (!(transfer = libusb_alloc_transfer(0))) {
+        sr_err("%s: USB transfer allocation failed.", __func__);
+        g_free(trigger_pos);
+        g_free(devc->transfers);
+        devc->transfers = NULL;
+        return SR_ERR_MALLOC;
+    }
     libusb_fill_bulk_transfer(transfer, usb->devhdl,
             6 | LIBUSB_ENDPOINT_IN, (unsigned char *)trigger_pos, dsl_header_size(devc),
             (libusb_transfer_cb_fn)receive_header, devc, 0);
@@ -2666,6 +2706,8 @@ SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi)
                __func__, libusb_error_name(ret));
         libusb_free_transfer(transfer);
         g_free(trigger_pos);
+        g_free(devc->transfers);
+        devc->transfers = NULL;
         devc->status = DSL_ERROR;
         return SR_ERR;
     } else {
@@ -2678,9 +2720,15 @@ SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi)
     for (i = 1; i <= num_transfers; i++) {
         if (!(buf = g_try_malloc0(size))) {
             sr_err("%s: USB transfer buffer malloc failed.", __func__);
-            return SR_ERR_MALLOC;
+            ret = SR_ERR_MALLOC;
+            goto err;
         }
-        transfer = libusb_alloc_transfer(0);
+        if (!(transfer = libusb_alloc_transfer(0))) {
+            sr_err("%s: USB transfer allocation failed.", __func__);
+            g_free(buf);
+            ret = SR_ERR_MALLOC;
+            goto err;
+        }
         libusb_fill_bulk_transfer(transfer, usb->devhdl,
                 6 | LIBUSB_ENDPOINT_IN, buf, size,
                 (libusb_transfer_cb_fn)receive_transfer, devc, 0);
@@ -2689,9 +2737,8 @@ SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi)
                    __func__, libusb_error_name(ret));
             libusb_free_transfer(transfer);
             g_free(buf);
-            devc->status = DSL_ERROR;
-            devc->abort = TRUE;
-            return SR_ERR;
+            ret = SR_ERR;
+            goto err;
         }
         devc->transfers[i] = transfer;
         devc->submitted_transfers++;
@@ -2699,8 +2746,98 @@ SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi)
     }
 
     return SR_OK;
+
+err:
+    /* The transfers already submitted would otherwise complete later, into
+     * the next capture's state. */
+    dsl_abort_start(sdi);
+    return ret;
 }
 
+/*
+ * Reset the state of the transfer bookkeeping for a new capture. Called by
+ * dev_acquisition_start() of each driver.
+ */
+SR_PRIV void dsl_reset_capture_state(struct DSL_context *devc)
+{
+    devc->abort_time = 0;
+    devc->last_transfer_time = 0;
+    devc->transfers_cancelled = FALSE;
+    devc->quiet_end = FALSE;
+}
+
+/*
+ * Undo a capture start that failed once transfers were submitted: cancel them
+ * and reap them here, so that none is left to complete later into the next
+ * capture's state, and without the end packet of a capture that never sent
+ * its header. Called by the thread that is starting the capture.
+ */
+SR_PRIV void dsl_abort_start(const struct sr_dev_inst *sdi)
+{
+    struct DSL_context *devc = sdi->priv;
+    struct drv_context *drvc = sdi->driver->priv;
+    struct timeval tv;
+    const gint64 deadline = g_get_monotonic_time() + 1000 * 1000;
+
+    devc->abort = TRUE;
+    devc->quiet_end = TRUE;
+    devc->status = DSL_ERROR;
+
+    if (devc->submitted_transfers == 0) {
+        /* Nothing to reap; finish_acquisition() will not run. */
+        g_free(devc->transfers);
+        devc->transfers = NULL;
+        devc->num_transfers = 0;
+        return;
+    }
+
+    cancel_pending_transfers(devc);
+    while (devc->submitted_transfers > 0 && g_get_monotonic_time() < deadline) {
+        tv.tv_sec = 0;
+        tv.tv_usec = 100 * 1000;
+        libusb_handle_events_timeout_completed(drvc->sr_ctx->libusb_ctx, &tv, NULL);
+    }
+    if (devc->submitted_transfers > 0)
+        sr_err("%s: %d transfers did not finish after cancelling them.",
+               __func__, devc->submitted_transfers);
+}
+
+/*
+ * After a stop, the device is expected to finish every pending transfer; the
+ * capture ends when the last one comes back. A device that has stopped
+ * answering left the capture running, and DSView collecting, forever. Once
+ * nothing has come back for a while since the stop, cancel what is still
+ * pending. "A while" is measured from the last transfer, so a long upload of
+ * a buffer-mode capture after the stop is not cut short.
+ *
+ * Call it from the thread that services the capture's libusb events.
+ */
+SR_PRIV void dsl_cancel_stalled_transfers(const struct sr_dev_inst *sdi)
+{
+    struct DSL_context *devc = sdi->priv;
+    struct drv_context *drvc = sdi->driver->priv;
+    gint64 since, grace_us;
+
+    if (!devc->abort || devc->abort_time == 0 || devc->transfers_cancelled ||
+        devc->status == DSL_FINISH || devc->num_transfers == 0)
+        return;
+
+    since = max(devc->abort_time, devc->last_transfer_time);
+    grace_us = (gint64)max(2000u, 4 * dsl_get_timeout(sdi)) * 1000;
+    if (g_get_monotonic_time() - since < grace_us)
+        return;
+
+    sr_warn("%s: no transfer came back for %lld ms after the stop: cancelling %d.",
+            __func__, (long long)(grace_us / 1000), devc->submitted_transfers);
+    devc->transfers_cancelled = TRUE;
+
+    /* Holding the event lock keeps transfer callbacks, which free transfers
+     * and the array, from running on another thread meanwhile. */
+    libusb_lock_events(drvc->sr_ctx->libusb_ctx);
+    if (devc->status != DSL_FINISH)
+        cancel_pending_transfers(devc);
+    libusb_unlock_events(drvc->sr_ctx->libusb_ctx);
+}
 
 SR_PRIV int dsl_destroy_device(struct sr_dev_inst *sdi)
 { 

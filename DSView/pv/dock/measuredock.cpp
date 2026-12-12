@@ -899,8 +899,9 @@ void MeasureDock::build_cursor_pannel()
         QPushButton *cursor_pushButton = new QPushButton(QString::number(index), _widget);
         set_cursor_btn_color(cursor_pushButton);
 
-        QString cur_pos = _view.get_cm_time(cursor_dex) + "/" 
-                    + QString::number(_view.get_cursor_samples(cursor_dex));
+        // From the time origin, as update_cursor_info() shows it.
+        QString cur_pos = _view.get_cm_time(cursor_dex, true) + "/" 
+                    + QString::number(_view.get_cursor_samples(cursor_dex, true));
         QLabel *curpos_label = new QLabel(cur_pos, _widget); 
 
         _cursor_layout->addWidget(del_btn, 1+index, 0);

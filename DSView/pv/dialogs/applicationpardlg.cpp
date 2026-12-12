@@ -356,6 +356,18 @@ bool ApplicationParamDlg::ShowDlg(QWidget *parent)
     hl_units->addWidget(rb_timeUnitTime);
     hl_units->addWidget(rb_timeUnitSamples);
 
+    // Where the ruler and the cursor positions count from.
+    QHBoxLayout *hl_origin = new QHBoxLayout();
+    QButtonGroup *bg_timeOrigin = new QButtonGroup();
+    QRadioButton *rb_originTrigger = new QRadioButton(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TIME_ORIGIN_TRIGGER), "Trigger"));
+    QRadioButton *rb_originStart = new QRadioButton(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TIME_ORIGIN_START), "Capture start"));
+    rb_originTrigger->setChecked(!app.appOptions.rulerTimeFromStart);
+    rb_originStart->setChecked(app.appOptions.rulerTimeFromStart);
+    bg_timeOrigin->addButton(rb_originTrigger);
+    bg_timeOrigin->addButton(rb_originStart);
+    hl_origin->addWidget(rb_originTrigger);
+    hl_origin->addWidget(rb_originStart);
+
     bool fontWidthEnabled = app.appOptions.decoderDynamicFontWidth;
     QCheckBox *ck_decoderDynamicFontWidth = new QCheckBox();
     ck_decoderDynamicFontWidth->setChecked(fontWidthEnabled);
@@ -527,24 +539,26 @@ bool ApplicationParamDlg::ShowDlg(QWidget *parent)
     logicLay->addLayout(hl_verticalScrollAction, 3, 1, Qt::AlignRight);
     logicLay->addWidget(new QLabel(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_RULER_UNITS), "Ruler / Cursor units")), 4, 0, Qt::AlignLeft);
     logicLay->addLayout(hl_units, 4, 1, Qt::AlignRight);
-    logicLay->addWidget(new QLabel(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SIGNAL_LINE_WIDTH), "Signal line width")), 5, 0, Qt::AlignLeft);
-    logicLay->addWidget(spinBox_lineWidth, 5, 1, Qt::AlignRight);
-    logicLay->addWidget(new QLabel(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CHANNEL_DIVIDER), "Channel divider line")), 6, 0, Qt::AlignLeft);
-    logicLay->addWidget(ck_channelDivider, 6, 1, Qt::AlignRight);
-    logicLay->addWidget(new QLabel(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TIME_BAR), "Time bar (whole capture, above the ruler)")), 7, 0, Qt::AlignLeft);
-    logicLay->addWidget(ck_timeBar, 7, 1, Qt::AlignRight);
+    logicLay->addWidget(new QLabel(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TIME_ORIGIN), "Count time from")), 5, 0, Qt::AlignLeft);
+    logicLay->addLayout(hl_origin, 5, 1, Qt::AlignRight);
+    logicLay->addWidget(new QLabel(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SIGNAL_LINE_WIDTH), "Signal line width")), 6, 0, Qt::AlignLeft);
+    logicLay->addWidget(spinBox_lineWidth, 6, 1, Qt::AlignRight);
+    logicLay->addWidget(new QLabel(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CHANNEL_DIVIDER), "Channel divider line")), 7, 0, Qt::AlignLeft);
+    logicLay->addWidget(ck_channelDivider, 7, 1, Qt::AlignRight);
+    logicLay->addWidget(new QLabel(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TIME_BAR), "Time bar (whole capture, above the ruler)")), 8, 0, Qt::AlignLeft);
+    logicLay->addWidget(ck_timeBar, 8, 1, Qt::AlignRight);
 
     // Add sliders to logic layout
-    logicLay->addWidget(new QLabel(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DECODER_DYNAMIC_FONT_WIDTH), "Decoder adaptive font width")), 8, 0, Qt::AlignLeft);
-    logicLay->addWidget(ck_decoderDynamicFontWidth, 8, 1, Qt::AlignRight);
-    logicLay->addWidget(label_minFontWidth, 9, 0, Qt::AlignLeft);
-    logicLay->addWidget(spinBox_minFontWidth, 9, 1, Qt::AlignRight);
-    logicLay->addWidget(slider_minFontWidth, 10, 0, Qt::AlignJustify);
-    logicLay->addWidget(label_minSample, 10, 1, Qt::AlignCenter);
-    logicLay->addWidget(label_maxFontWidth, 11, 0, Qt::AlignLeft);
-    logicLay->addWidget(spinBox_maxFontWidth, 11, 1, Qt::AlignRight);
-    logicLay->addWidget(slider_maxFontWidth, 12, 0, Qt::AlignJustify);
-    logicLay->addWidget(label_maxSample, 12, 1, Qt::AlignCenter);
+    logicLay->addWidget(new QLabel(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DECODER_DYNAMIC_FONT_WIDTH), "Decoder adaptive font width")), 9, 0, Qt::AlignLeft);
+    logicLay->addWidget(ck_decoderDynamicFontWidth, 9, 1, Qt::AlignRight);
+    logicLay->addWidget(label_minFontWidth, 10, 0, Qt::AlignLeft);
+    logicLay->addWidget(spinBox_minFontWidth, 10, 1, Qt::AlignRight);
+    logicLay->addWidget(slider_minFontWidth, 11, 0, Qt::AlignJustify);
+    logicLay->addWidget(label_minSample, 11, 1, Qt::AlignCenter);
+    logicLay->addWidget(label_maxFontWidth, 12, 0, Qt::AlignLeft);
+    logicLay->addWidget(spinBox_maxFontWidth, 12, 1, Qt::AlignRight);
+    logicLay->addWidget(slider_maxFontWidth, 13, 0, Qt::AlignJustify);
+    logicLay->addWidget(label_maxSample, 13, 1, Qt::AlignCenter);
     logicLay->setColumnMinimumWidth(1, wfm.horizontalAdvance("Example")
         + logicLay->contentsMargins().left()
         + logicLay->contentsMargins().right()
@@ -725,6 +739,10 @@ bool ApplicationParamDlg::ShowDlg(QWidget *parent)
         }
         if (app.appOptions.rulerTimeUnits != (rb_timeUnitTime->isChecked() ? RULER_UNIT_TIME : RULER_UNIT_SAMPLES)){
             app.appOptions.rulerTimeUnits = (rb_timeUnitTime->isChecked() ? RULER_UNIT_TIME : RULER_UNIT_SAMPLES);
+            bAppChanged = true;
+        }
+        if (app.appOptions.rulerTimeFromStart != rb_originStart->isChecked()){
+            app.appOptions.rulerTimeFromStart = rb_originStart->isChecked();
             bAppChanged = true;
         }
         if (app.appOptions.antialias != ck_antialias->isChecked()){

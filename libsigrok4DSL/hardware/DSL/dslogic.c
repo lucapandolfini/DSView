@@ -1305,6 +1305,8 @@ static int dev_open(struct sr_dev_inst *sdi)
             sr_err("%s:%d, Failed to call dsl_wr_reg()!",
                         __func__, __LINE__);
             ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
+            /* Not left open and claimed: see dsl_dev_open_failed(). */
+            dsl_dev_close(sdi);
             return ret;
         }
 

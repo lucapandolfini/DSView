@@ -436,6 +436,10 @@ static int hw_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi)
         sr_err("%s:%d, Failed to get firmware version.",
                 __func__, __LINE__);
         ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
+        /* The next open starts again from libusb_open(): keeping this handle
+         * would leak it. */
+        libusb_close(usb->devhdl);
+        usb->devhdl = NULL;
         return ret;
     }
 
@@ -1888,6 +1892,21 @@ SR_PRIV int dsl_config_list(int key, GVariant **data, const struct sr_dev_inst *
     return SR_OK;
 }
 
+/*
+ * After an open that failed once the device was opened: release the
+ * interface and close the handle. The library does not close a device whose
+ * open failed, so it used to stay claimed until DSView quit, and the next open
+ * claimed it again from a second handle (LIBUSB_ERROR_BUSY, reported as
+ * another program using it). status is what the device reports afterwards:
+ * SR_ST_INCOMPATIBLE for an FPGA version mismatch, else SR_ST_INACTIVE.
+ */
+static int dsl_dev_open_failed(struct sr_dev_inst *sdi, int status, int ret)
+{
+    dsl_dev_close(sdi);
+    sdi->status = status;
+    return ret;
+}
+
 SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboolean *fpga_done)
 {
     struct sr_usb_dev_inst *usb;
@@ -1959,7 +1978,7 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
         sr_err("%s:%d, Failed to get hardware information.",
             __func__, __LINE__);
         ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
-        return SR_ERR;
+        return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR);
     }
     *fpga_done = (hw_info & bmFPGA_DONE) != 0;
 
@@ -1970,7 +1989,7 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
 
             if (!(fpga_bit = g_try_malloc0(strlen(res_path)+strlen(devc->profile->fpga_bit33) + 5))) {
                 sr_err("fpag_bit path malloc error!");
-                return SR_ERR_MALLOC;
+                return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR_MALLOC);
             }
             strcpy(fpga_bit, res_path);
             strcat(fpga_bit, "/");
@@ -1983,7 +2002,8 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
                 strcat(fpga_bit, devc->profile->fpga_bit50);
                 break;
             default:
-                return SR_ERR;
+                g_free(fpga_bit);
+                return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR);
             }
 
             ret = dsl_fpga_config(usb->devhdl, fpga_bit);
@@ -1993,7 +2013,7 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
                 sr_err("%s:%d, Configure FPGA failed!",
                     __func__, __LINE__);
                 ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
-                return SR_ERR;
+                return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR);
             }
         }
         else {
@@ -2005,16 +2025,14 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
                sr_err("%s:%d, Failed to get FPGA bin version!",
                         __func__, __LINE__);
                ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
-               sdi->status = SR_ST_INACTIVE;
-               return SR_ERR;
+               return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR);
             }
 
             if (hw_info != DSL_HDL_VERSION) {
                sr_err("%s: HDL verison incompatible! device:%02X, target:%02X", __func__, 
                             hw_info, DSL_HDL_VERSION);
                ds_set_last_error(SR_ERR_DEVICE_FIRMWARE_VERSION_LOW);
-               sdi->status = SR_ST_INCOMPATIBLE;
-               return SR_ERR;
+               return dsl_dev_open_failed(sdi, SR_ST_INCOMPATIBLE, SR_ERR);
             }
         }
     }
@@ -2026,7 +2044,7 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
         sr_err("%s:%d, Read EEPROM content failed!",
             __func__, __LINE__);
         ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
-        return SR_ERR;
+        return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR);
     }
 
     if (devc->profile->dev_caps.feature_caps & CAPS_FEATURE_SECURITY) {

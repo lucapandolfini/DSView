@@ -170,12 +170,20 @@ from there.
 
 ### Cursors
 
+- Cursor labels look like the measurement boxes: a see-through box with
+  rounded corners, edged in the cursor's colour and pointing at the cursor,
+  with the cursor's number in a coloured chip and a small × that turns into a
+  red button under the mouse. The label under the mouse or being dragged takes
+  on the cursor's colour. The search marker (S) uses the same box, and the
+  trigger band (T) has rounded ends.
 - Labels that would overlap are drawn compact (number only); the one under the
   mouse, or being dragged, expands on top.
 - Labels are sized from the text actually shown; relative times used to be
   clipped.
+- Clicking the ruler offers a rounded **+** button for a new cursor and a
+  numbered chip per cursor, to move it there (right click: go to it).
 
-![Two cursors in this tree, with the 1-2 band and its Δt and frequency label](doc/changelog/cursors.png)
+![Two cursors in this tree: rounded see-through labels with the cursor number in a chip, the 1-2 band and its Δt and frequency label](doc/changelog/cursors.png)
 
 ### Measurement
 

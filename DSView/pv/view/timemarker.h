@@ -101,9 +101,11 @@ public:
 	 * @param p The painter to draw with.
 	 * @param rect The rectangle of the ruler client area.
 	 * @param prefix The SI prefix to paint time value with.
+	 * @param fore, back The ruler's text and background colours.
 	 */
 	virtual void paint_label(QPainter &p, const QRect &rect,
-        unsigned int prefix, bool has_hoff, bool show_samples) = 0;
+        unsigned int prefix, bool has_hoff, bool show_samples,
+        const QColor &fore, const QColor &back) = 0;
 
 	inline void set_order(int order){
 		assert( order > 0);

@@ -483,9 +483,47 @@ shows the command to install it under the right name.
   the capture, as the CSV export does, instead of from 0.
 - The empty path in the logo that made QtSvg warn at startup is gone.
 
-The test suites in `DSView/tests/search`, `DSView/tests/conditions` and
-`DSView/tests/snapshot` cover the search engine, the decoder condition matcher
-and the logic snapshot.
+### DSLogic and DSCope driver
+
+- A failed firmware upload is reported and leaves the device's CPU in reset,
+  instead of being taken for a success and starting a partial firmware.
+- Loading the FPGA image and starting a capture give up with an error after
+  2 s if the FPGA does not answer (a corrupt image, a faulty board), instead
+  of hanging DSView. The image file is read in full before it is sent.
+- A device whose opening fails part way is closed again. It used to stay
+  claimed until DSView quit, and opening it again failed as if another program
+  were using it.
+- Unplugging a device during a capture no longer risks aborting DSView: the
+  capture could be stopped from inside its own thread, which then waited for
+  itself to end. It is now stopped from the hotplug thread. During a capture,
+  the capture alone handles the USB events, so its data is no longer delivered
+  from the hotplug thread now and then.
+- A stopped capture ends even if the device stops answering: the transfers
+  still pending are cancelled once nothing has come back for 2 s. A long
+  upload after the stop is not cut short.
+- In loop mode, a capture no longer waits forever for a transfer whose
+  resubmission failed.
+- A capture whose start fails part way cancels the transfers it had started
+  instead of leaving them to complete into the next capture, and no longer
+  sends DSView the end of a capture that never began.
+- On Linux, a finished buffer-mode capture is read back with 4 transfers
+  queued (8 at USB 3) instead of one, as on Windows, so the bus no longer
+  idles between blocks.
+- In stream mode, USB 2 devices queue 200 ms of transfers instead of 100 ms:
+  more slack before the device overflows when DSView is busy, at the same
+  display latency.
+- Every register read waits 10 ms for the firmware. The environment variable
+  `DSVIEW_USB_READ_DELAY_US` (0 to 100000) sets another wait, to try a
+  shorter one on real hardware; opening a DSLogic takes about 40 reads.
+- The build warns again about functions that do not return a value
+  (`-Wreturn-type` was turned off), and errors from the library's internal
+  checks are no longer ignored (they were compared with `< 0`, but its error
+  codes are positive).
+
+The test suites in `DSView/tests/search`, `DSView/tests/conditions`,
+`DSView/tests/snapshot` and `DSView/tests/driver` cover the search engine, the
+decoder condition matcher, the logic snapshot, and the DSLogic/DSCope driver's
+transfers, firmware and FPGA loading and opening (against a fake libusb).
 
 ---
 

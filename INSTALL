@@ -67,7 +67,7 @@ Mac:
 
 
 Step2: Get the DSView source code
- $ git clone https://github.com/Schildkroet/DSView
+ $ git clone https://github.com/lucapandolfini/DSView
 
 Step3: Building
  $ make
@@ -100,7 +100,7 @@ Instead of `make install`, you can build a .deb and install it with apt:
  $ sudo apt install ./build/dsview_*.deb
 
 The package installs under /usr, and apt pulls in the libraries it needs.
-Each release of this tree has its own version (1.6.1+fix<n>), so installing a
+Each release of this tree has its own version (1.6.3+fix<n>), so installing a
 newer one upgrades the old. Remove it with `sudo apt remove dsview`, or
 `sudo apt purge dsview` to also drop its package records.
 If DSView was installed with `make install` before, remove that copy first

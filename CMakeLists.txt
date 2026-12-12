@@ -43,14 +43,15 @@ set(DS_DESCRIPTION "A GUI for instruments of DreamSourceLab")
 
 set(DS_VERSION_MAJOR 1)
 set(DS_VERSION_MINOR 6)
-set(DS_VERSION_MICRO 1)
+set(DS_VERSION_MICRO 3)
 set(DS_VERSION_STRING  ${DS_VERSION_MAJOR}.${DS_VERSION_MINOR}.${DS_VERSION_MICRO})
 
-# Revision of this tree's fixes on top of DSView 1.6.1. Raise it with every
-# release of the tree: it is shown in the window title, the About dialog and
-# `DSView --version`, as "1.6.1-Fix-v<n>". A plain variable on purpose, not a
-# cache entry, so a reused build folder cannot keep an old number.
-set(DS_FIX_REVISION 18)
+# Revision of this tree's fixes on top of DS_VERSION_STRING. Raise it with every
+# release of the tree, and start again at 1 when the version changes. It is
+# shown in the window title, the About dialog and `DSView --version`, as
+# "1.6.3-Fix-v<n>". A plain variable on purpose, not a cache entry, so a reused
+# build folder cannot keep an old number.
+set(DS_FIX_REVISION 1)
 set(DS_DISPLAY_VERSION "${DS_VERSION_STRING}-Fix-v${DS_FIX_REVISION}")
 
 configure_file (
@@ -863,7 +864,7 @@ endif()
 
 # The .deb built by `make deb` (cpack -G DEB in the build folder):
 # - installs under /usr, whatever CMAKE_INSTALL_PREFIX `make install` uses;
-# - is versioned 1.6.1+fix<n> with this tree's fix revision, so every release
+# - is versioned <version>+fix<n> (e.g. 1.6.3+fix1), so every release
 #   of the tree upgrades the one before;
 # - lists the libraries it needs, found by dpkg-shlibdeps (package dpkg-dev).
 # Override the maintainer with -DDS_DEB_MAINTAINER="Name <mail>".

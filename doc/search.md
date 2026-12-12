@@ -43,9 +43,7 @@ once. **Add alternative (or)** adds another pattern; then any of them may
 match.
 
 Signals are logic channels and buses. A bus is a configured **Parallel**
-decoder: its D0 is the least significant bit, and unassigned bits are 0. When
-analyzers are stacked, every analyzer's channels can be searched (unlike
-triggers).
+decoder: its D0 is the least significant bit, and unassigned bits are 0.
 
 ### Channel values
 
@@ -153,9 +151,6 @@ previous boundary event" when there is none before the match.
   with the address bus value at that sample.
 - A search stops when one condition's windows would need more than 16 million
   events at once.
-
-The control interface runs the same search: `data.search`, or `dsview-ctl
-search` (see [control-interface.md](control-interface.md#search)).
 
 ## Verification
 

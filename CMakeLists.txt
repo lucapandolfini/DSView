@@ -53,7 +53,7 @@ set(DS_VERSION_STRING  ${DS_VERSION_MAJOR}.${DS_VERSION_MINOR}.${DS_VERSION_MICR
 # build folder cannot keep an old number. A release is published by pushing the
 # tag <version>-Fix-v<n> for the commit that sets it (.github/workflows/build.yml
 # checks that the two match).
-set(DS_FIX_REVISION 1)
+set(DS_FIX_REVISION 2)
 set(DS_DISPLAY_VERSION "${DS_VERSION_STRING}-Fix-v${DS_FIX_REVISION}")
 
 configure_file (

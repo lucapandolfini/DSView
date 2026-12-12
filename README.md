@@ -18,7 +18,7 @@ and uninstalls cleanly.
 **[Download the latest build](https://github.com/lucapandolfini/DSView/releases)**:
 Linux (`.deb` and AppImage) and Windows (installer and portable zip). The
 window title and the About dialog show the fix revision of the build, e.g.
-"v1.6.3-Fix-v1".
+"v1.6.3-Fix-v2".
 
 ## Contents
 
@@ -435,7 +435,7 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
   versioned `1.6.3+fix<n>` so each release upgrades the previous one, lists the
   libraries it needs (via dpkg-shlibdeps), and reloads the udev rules on
   install. Removing it also clears the Python caches left in the decoder
-  folder. It warns about libraries from `/usr/local` and about a `make install`
+  folder and in the Python the release `.deb` bundles in `/usr/lib/dsview`. It warns about libraries from `/usr/local` and about a `make install`
   copy that would be started instead of the package.
 - **`sudo make uninstall`** removes what `make install` put on the system (the
   files in `build/install_manifest.txt`, the decoders' Python caches and the
@@ -476,6 +476,11 @@ shows the command to install it under the right name.
 - A logic capture that runs out of memory stops with the "Malloc Error" message
   instead of silently reading back a constant level.
 - The logic snapshot initialises its capture state in its constructor.
+- The CSV export no longer reads past the end of the data for logic samples
+  shorter than 8 bytes, or past its channel list for analog data with more
+  than 8 channels.
+- A VCD export of part of a capture counts its timestamps from the start of
+  the capture, as the CSV export does, instead of from 0.
 - The empty path in the logo that made QtSvg warn at startup is gone.
 
 The test suites in `DSView/tests/search`, `DSView/tests/conditions` and

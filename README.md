@@ -450,6 +450,11 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
   empty DSView folders), keeps and lists anything else, and keeps files that
   belong to an installed package. **`sudo make purge`** also deletes the DSView
   settings.
+- `make install` puts the desktop entry under the install prefix
+  (`/usr/local/share/applications` by default) next to the icons, instead of
+  always in `/usr/share/applications`; the `.deb` and the AppImage still have
+  it in `/usr/share/applications`. Its name matches the Wayland app id, so
+  desktops such as COSMIC show DSView's icon in the taskbar.
 - The build appends to `CMAKE_CXX_FLAGS` instead of overwriting it, and no
   longer forces `-std=c++11` / `-std=c99`.
 - The window title, the About dialog and `DSView --version` show the fix
@@ -510,7 +515,8 @@ and the logic snapshot.
 
 Changes have since flowed between these forks in both directions. This tree
 also merges [#899](https://github.com/DreamSourceLab/DSView/pull/899) (Nishanth
-Menon) and [#908](https://github.com/DreamSourceLab/DSView/pull/908) (Huang Rui)
+Menon), [#903](https://github.com/DreamSourceLab/DSView/pull/903) (Michael
+Sharman) and [#908](https://github.com/DreamSourceLab/DSView/pull/908) (Huang Rui)
 from DreamSourceLab/DSView, and changes by taotieren. The git history records
 the author of each change.
 

@@ -1091,6 +1091,40 @@ SR_PRIV int dsl_rd_probe(const struct sr_dev_inst *sdi, unsigned char *ctx, uint
     return SR_OK;
 }
 
+/*
+ * Reads the hardware status until one of the bits in mask is set. Gives up
+ * after timeout_ms, so that a board whose FPGA never answers (a corrupt or
+ * wrong image, a hardware fault) fails with an error instead of hanging
+ * DSView in an endless loop of status reads.
+ */
+static int dsl_wait_hw_status(struct libusb_device_handle *hdl, uint8_t mask,
+                              unsigned int timeout_ms, const char *what)
+{
+    struct ctl_rd_cmd rd_cmd;
+    uint8_t status;
+    const gint64 deadline = g_get_monotonic_time() + (gint64)timeout_ms * 1000;
+
+    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
+    rd_cmd.header.offset = 0;
+    rd_cmd.header.size = 1;
+    rd_cmd.data = &status;
+
+    while (1) {
+        status = 0;
+        if (command_ctl_rd(hdl, rd_cmd) != SR_OK) {
+            sr_err("%s: failed to read the hardware status.", what);
+            return SR_ERR;
+        }
+        if (status & mask)
+            return SR_OK;
+        if (g_get_monotonic_time() >= deadline) {
+            sr_err("%s: no answer from the FPGA within %u ms (status 0x%02X).",
+                   what, timeout_ms, status);
+            return SR_ERR;
+        }
+    }
+}
+
 SR_PRIV int dsl_fpga_arm(const struct sr_dev_inst *sdi)
 {
     struct DSL_context *devc;
@@ -1310,16 +1344,8 @@ SR_PRIV int dsl_fpga_arm(const struct sr_dev_inst *sdi)
         return SR_ERR;
     }
     // check sys_clr dessert
-    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
-    rd_cmd.header.size = 1;
-    rd_cmd_data = 0;
-    rd_cmd.data = &rd_cmd_data;
-    while(1) {
-        if ((ret = command_ctl_rd(hdl, rd_cmd)) != SR_OK)
-            return SR_ERR;
-        if (rd_cmd_data & bmSYS_CLR)
-            break;
-    }
+    if (dsl_wait_hw_status(hdl, bmSYS_CLR, DSL_FPGA_WAIT_MS, "Arm FPGA") != SR_OK)
+        return SR_ERR;
 
     // send bulk data
     // setting
@@ -1363,6 +1389,7 @@ SR_PRIV int dsl_fpga_arm(const struct sr_dev_inst *sdi)
 
     // check FPGA_DONE bit
     rd_cmd.header.dest = DSL_CTL_HW_STATUS;
+    rd_cmd.header.offset = 0;
     rd_cmd.header.size = 1;
     rd_cmd_data = 0;
     rd_cmd.data = &rd_cmd_data;
@@ -1379,13 +1406,12 @@ SR_PRIV int dsl_fpga_arm(const struct sr_dev_inst *sdi)
 SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filename)
 {
     FILE *fw;
-    int chunksize, ret;
+    int ret;
     unsigned char *buf;
     int transferred;
     uint64_t filesize;
+    size_t nread;
     struct ctl_wr_cmd wr_cmd;
-    struct ctl_rd_cmd rd_cmd;
-    uint8_t rd_cmd_data;
 	struct stat f_stat;
 
     sr_info("Configure FPGA using \"%s\"", filename);
@@ -1395,8 +1421,9 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
         ds_set_last_error(SR_ERR_FIRMWARE_NOT_EXIST);
         return SR_ERR;
     }
-	
-    if (stat(filename, &f_stat) == -1){
+
+    if (stat(filename, &f_stat) == -1 || f_stat.st_size <= 0) {
+        sr_err("Unable to get the size of FPGA bit file %s.", filename);
         fclose(fw);
         return SR_ERR;
     }
@@ -1409,65 +1436,52 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
         return SR_ERR;
     }
 
+    /* Read all of it before touching the device: the size is announced to the
+     * firmware below, and a short read used to send less than that. */
+    nread = fread(buf, 1, filesize, fw);
+    fclose(fw);
+    if (nread != filesize) {
+        sr_err("Unable to read FPGA bit file %s: got %zu of %llu bytes.",
+               filename, nread, (unsigned long long)filesize);
+        g_free(buf);
+        return SR_ERR;
+    }
+
 	// step0: assert PROG_B low
     wr_cmd.header.dest = DSL_CTL_PROG_B;
     wr_cmd.header.size = 1;
     wr_cmd.data[0] = ~bmWR_PROG_B;
 
-    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK){
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;
-    }
+    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
+        goto err;
 
 	// step1: turn off GREEN/RED led
     wr_cmd.header.dest = DSL_CTL_LED;
     wr_cmd.header.size = 1;
     wr_cmd.data[0] = ~bmLED_GREEN & ~bmLED_RED;
 
-    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK){
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;
-    }
+    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
+        goto err;
 
 	// step2: assert PORG_B high
     wr_cmd.header.dest = DSL_CTL_PROG_B;
     wr_cmd.header.size = 1;
     wr_cmd.data[0] = bmWR_PROG_B;
 
-    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK){
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;
-    }
+    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
+        goto err;
 
 	// step3: wait INIT_B go high
-    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
-    rd_cmd.header.size = 1;
-	rd_cmd_data = 0;
-    rd_cmd.data = &rd_cmd_data;
-
-    while(1) {
-        if ((ret = command_ctl_rd(hdl, rd_cmd)) != SR_OK){
-            fclose(fw);
-            g_free(buf);
-			return SR_ERR;
-        }
-        if (rd_cmd_data & bmFPGA_INIT_B)
-            break;
-    }
+    if (dsl_wait_hw_status(hdl, bmFPGA_INIT_B, DSL_FPGA_WAIT_MS, "Configure FPGA (INIT_B)") != SR_OK)
+        goto err;
 
 	// step4: send config ctl command
     wr_cmd.header.dest = DSL_CTL_INTRDY;
     wr_cmd.header.size = 1;
     wr_cmd.data[0] = (uint8_t)~bmWR_INTRDY;
 
-    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK){
-        fclose(fw);
-        g_free(buf);
-        return SR_ERR;
-    }
+    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
+        goto err;
 
     wr_cmd.header.dest = DSL_CTL_BULK_WR;
     wr_cmd.header.size = 3;
@@ -1477,42 +1491,23 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
 
     if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK) {
         sr_err("Configure FPGA error: send command fpga_config failed.");
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;
+        goto err;
     }
 
 	// step5: send config data
-    chunksize = fread(buf, 1, filesize, fw);
-
-    if (chunksize == EOF){
-        sr_err("dsl_fpga_config(), f-read returns EOF.");
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;	
-    }
-
-    if (chunksize == 0){
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;
-    }
-
     ret = libusb_bulk_transfer(hdl, 2 | LIBUSB_ENDPOINT_OUT,
-                               buf, chunksize,
+                               buf, (int)filesize,
                                &transferred, 1000);
-    fclose(fw);
     g_free(buf);
-    fw = NULL;
     buf = NULL;
 
     if (ret < 0) {
         sr_err("Unable to configure FPGA of dsl device: %s.",
                 libusb_error_name(ret));
 		return SR_ERR;
-    } else if (transferred != chunksize) {
-        sr_err("Configure FPGA error: expacted transfer size %d; actually %d.",
-                chunksize, transferred);
+    } else if ((uint64_t)transferred != filesize) {
+        sr_err("Configure FPGA error: expacted transfer size %llu; actually %d.",
+                (unsigned long long)filesize, transferred);
 		return SR_ERR;
     }
 
@@ -1524,15 +1519,8 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
 		return SR_ERR;
 
     // step7: check GPIF_DONE
-    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
-    rd_cmd.header.size = 1;
-    rd_cmd_data = 0;
-    rd_cmd.data = &rd_cmd_data;
-    while ((ret = command_ctl_rd(hdl, rd_cmd)) == SR_OK) {
-        if (rd_cmd_data & bmGPIF_DONE) {
-            break;
-        }
-    }
+    if (dsl_wait_hw_status(hdl, bmGPIF_DONE, DSL_FPGA_WAIT_MS, "Configure FPGA (GPIF_DONE)") != SR_OK)
+        return SR_ERR;
 
     // step8: assert INTRDY low
     wr_cmd.header.dest = DSL_CTL_INTRDY;
@@ -1542,21 +1530,17 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
         return SR_ERR;
 
     // step9: check FPGA_DONE bit
-    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
-    rd_cmd.header.size = 1;
-	rd_cmd_data = 0;
-    rd_cmd.data = &rd_cmd_data;
-    while ((ret = command_ctl_rd(hdl, rd_cmd)) == SR_OK) {
-        if (rd_cmd_data & bmFPGA_DONE) {
-            // step10: turn on GREEN led
-            wr_cmd.header.dest = DSL_CTL_LED;
-            wr_cmd.data[0] = bmLED_GREEN;
-            if ((ret = command_ctl_wr(hdl, wr_cmd)) == SR_OK)
-                break;
-        }
-    }
+    if (dsl_wait_hw_status(hdl, bmFPGA_DONE, DSL_FPGA_WAIT_MS, "Configure FPGA (FPGA_DONE)") != SR_OK)
+        return SR_ERR;
 
-    // step10: recover GPIF to be wordwide
+    // step10: turn on GREEN led
+    wr_cmd.header.dest = DSL_CTL_LED;
+    wr_cmd.header.size = 1;
+    wr_cmd.data[0] = bmLED_GREEN;
+    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
+        return SR_ERR;
+
+    // step11: recover GPIF to be wordwide
     wr_cmd.header.dest = DSL_CTL_WORDWIDE;
     wr_cmd.header.size = 1;
     wr_cmd.data[0] = bmWR_WORDWIDE;
@@ -1565,8 +1549,12 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
         return SR_ERR;
     }
 
-    sr_info("FPGA configure done: %d bytes.", chunksize);
+    sr_info("FPGA configure done: %llu bytes.", (unsigned long long)filesize);
     return SR_OK;
+
+err:
+    g_free(buf);
+    return SR_ERR;
 }
 
 SR_PRIV int dsl_config_get(int id, GVariant **data, const struct sr_dev_inst *sdi,

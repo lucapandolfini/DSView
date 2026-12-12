@@ -56,6 +56,11 @@
 #define MAX_EMPTY_POLL      16
 #define MAX_EMPTY_POLL_E8   2
 
+/* How long to wait for the FPGA to report a step of its configuration or
+ * of arming a capture. Each step takes microseconds; a status read alone takes
+ * over 10 ms (see command_ctl_rd()), so this is generous. */
+#define DSL_FPGA_WAIT_MS    2000
+
 #define DSL_REQUIRED_VERSION_MAJOR	2
 #define DSL_REQUIRED_VERSION_MINOR	0
 #define DSL_HDL_VERSION             0x0E

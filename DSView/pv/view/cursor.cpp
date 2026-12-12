@@ -52,13 +52,14 @@ const int Cursor::CloseSize = 10;
 
 namespace {
 
-// The labels look like the measurement boxes in the view: a see-through box
-// in the background colour with rounded corners, edged in the marker's colour.
+// The labels are shaped like the measurement boxes in the view: rounded
+// corners and a 1 pixel edge, filled with the marker's colour, slightly
+// see-through.
 const double BoxRadius = 4.0;
-// A little more opaque than in the view: the ruler's time labels are behind.
-const int BoxFillAlpha = 240;
-// Hovered or dragged: the box takes on some of the cursor's colour.
-const double ActiveTint = 0.28;
+const int BoxFillAlpha = 205;
+// Hovered or dragged: lighter and nearly opaque.
+const int ActiveFillAlpha = 245;
+const int ActiveLighter = 115;
 // The pointer under a label, from its box down to the ruler's bottom edge.
 const int PointerHeight = 5;
 const double PointerHalfWidth = 5.0;
@@ -104,6 +105,12 @@ QPainterPath callout_path(const QRectF &box, double radius,
     pointer.lineTo(base_x + half_width, box.bottom() - radius);
     pointer.closeSubpath();
     return path.united(pointer);
+}
+
+// The colour a see-through fill shows over back.
+QColor seen_over(const QColor &fill, const QColor &back)
+{
+    return blend(back, opaque(fill), fill.alphaF());
 }
 
 // Box r on whole pixels, so that its 1 pixel edge stays sharp.
@@ -194,22 +201,71 @@ QRectF Cursor::chip_rect(const QRect &label)
     return QRectF(label.left() + View::LabelPadding.width(), top, w, h);
 }
 
-void Cursor::paint_chip(QPainter &p, const QRectF &chip, const QColor &colour,
-                        const QString &badge)
+void Cursor::paint_box(QPainter &p, const QRect &rect, const QRect &r, double tip_x,
+                       const QColor &colour, const QColor &back, bool active,
+                       const QString &badge, const QString &text,
+                       const QRect &close, bool over_close)
 {
-    const QColor fill = opaque(colour);
-    const double r = qMin(chip.width(), chip.height()) / 2.0;
-    p.setPen(Qt::NoPen);
-    p.setBrush(fill);
-    p.drawRoundedRect(chip, r, r);
+    // The box in the marker's colour, with its pointer to the position.
+    QColor fill = active ? colour.lighter(ActiveLighter) : colour;
+    fill.setAlpha(active ? ActiveFillAlpha : BoxFillAlpha);
+    // Black or white, for what the fill looks like over the ruler.
+    const QColor ink = text_colour_on(seen_over(fill, back));
 
-    QFont font = p.font();
-    font.setBold(true);
-    p.save();
-    p.setFont(font);
-    p.setPen(text_colour_on(fill));
+    p.setPen(QPen(colour, 1));
+    p.setBrush(fill);
+    p.drawPath(callout_path(edge_rect(r), BoxRadius,
+                            tip_x, rect.bottom() + 0.5, PointerHalfWidth));
+
+    const QFont font = p.font();
+    QFont bold = font;
+    bold.setBold(true);
+
+    // Compact: only the number.
+    if (_compact) {
+        p.setFont(bold);
+        p.setPen(ink);
+        p.drawText(QRectF(r), Qt::AlignCenter, badge);
+        p.setFont(font);
+        return;
+    }
+
+    // The number in a chip of the text colour, so that it stands out.
+    const QRectF chip = chip_rect(r);
+    const double cr = qMin(chip.width(), chip.height()) / 2.0;
+    p.setPen(Qt::NoPen);
+    p.setBrush(ink);
+    p.drawRoundedRect(chip, cr, cr);
+    p.setFont(bold);
+    p.setPen(colour);
     p.drawText(chip, Qt::AlignCenter, badge);
-    p.restore();
+    p.setFont(font);
+
+    p.setPen(ink);
+    p.setBrush(Qt::NoBrush);
+    p.drawText(QRectF(chip.right() + ItemGap, r.top(), _text_size.width(), r.height()),
+               Qt::AlignCenter, text);
+
+    if (close.isNull())
+        return;
+
+    // The close box: a quiet cross that turns into a red button.
+    const QRectF c = QRectF(close).adjusted(-1, -1, 1, 1);
+    QColor cross(ink);
+    if (over_close) {
+        QColor ring(ink);
+        ring.setAlpha(200);
+        p.setPen(QPen(ring, 1));
+        p.setBrush(View::Red);
+        p.drawRoundedRect(c, 3, 3);
+        cross = Qt::white;
+    } else {
+        cross.setAlpha(170);
+    }
+    const double in = 3.0;
+    p.setPen(QPen(cross, 1.4, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(QPointF(c.left() + in, c.top() + in), QPointF(c.right() - in, c.bottom() - in));
+    p.drawLine(QPointF(c.left() + in, c.bottom() - in), QPointF(c.right() - in, c.top() + in));
 }
 
 void Cursor::paint_label(QPainter &p, const QRect &rect,
@@ -218,6 +274,7 @@ void Cursor::paint_label(QPainter &p, const QRect &rect,
 {
     bool visible;
     (void)prefix;
+    (void)fore;
 
     const QString text = label_text(show_samples);
     const QString number = QString::number(_order);
@@ -231,48 +288,11 @@ void Cursor::paint_label(QPainter &p, const QRect &rect,
     const bool over_close = close.contains(mouse);
     const bool active = grabbed() || r.contains(mouse);
     const QColor colour = opaque(Ruler::GetColorByCursorOrder(_order));
+    const double tip_x = _view.index2pixel(_index, has_hoff) + 0.5;
 
     p.save();
     p.setRenderHint(QPainter::Antialiasing, true);
-
-    // The box and its pointer to the cursor's position.
-    const double tip_x = _view.index2pixel(_index, has_hoff) + 0.5;
-    QColor fill = active ? blend(back, colour, ActiveTint) : QColor(back);
-    fill.setAlpha(active ? 250 : BoxFillAlpha);
-    p.setPen(QPen(colour, 1));
-    p.setBrush(fill);
-    p.drawPath(callout_path(edge_rect(r), BoxRadius,
-                            tip_x, rect.bottom() + 0.5, PointerHalfWidth));
-
-    const QRectF chip = chip_rect(r);
-    paint_chip(p, chip, colour, number);
-
-    if (!_compact) {
-        QColor text_colour(fore);
-        text_colour.setAlpha(255);
-        p.setPen(text_colour);
-        p.setBrush(Qt::NoBrush);
-        const QRectF text_rect(chip.right() + ItemGap, r.top(),
-                               _text_size.width(), r.height());
-        p.drawText(text_rect, Qt::AlignCenter, text);
-
-        // The close box: a quiet cross that turns into a red button.
-        const QRectF c = QRectF(close).adjusted(-1, -1, 1, 1);
-        QColor cross(fore);
-        if (over_close) {
-            p.setPen(Qt::NoPen);
-            p.setBrush(View::Red);
-            p.drawRoundedRect(c, 3, 3);
-            cross = Qt::white;
-        } else {
-            cross.setAlpha(150);
-        }
-        const double in = 3.0;
-        p.setPen(QPen(cross, 1.4, Qt::SolidLine, Qt::RoundCap));
-        p.drawLine(QPointF(c.left() + in, c.top() + in), QPointF(c.right() - in, c.bottom() - in));
-        p.drawLine(QPointF(c.left() + in, c.bottom() - in), QPointF(c.right() - in, c.top() + in));
-    }
-
+    paint_box(p, rect, r, tip_x, colour, back, active, number, text, close, over_close);
     p.restore();
 }
 
@@ -283,6 +303,7 @@ void Cursor::paint_fix_label(QPainter &p, const QRect &rect,
     using pv::view::Ruler;
     bool visible;
     (void)prefix;
+    (void)fore;
 
     const QString text = show_samples ? Ruler::format_samples(_index)
                                       : Ruler::format_real_time(_index, _view.session().cur_snap_samplerate());
@@ -300,22 +321,8 @@ void Cursor::paint_fix_label(QPainter &p, const QRect &rect,
             return;
         }
 
-        const QColor colour = opaque(color);
-        QColor fill(back);
-        fill.setAlpha(BoxFillAlpha);
-        p.setPen(QPen(colour, 1));
-        p.setBrush(fill);
-        p.drawPath(callout_path(edge_rect(r), BoxRadius,
-                                tip_x, rect.bottom() + 0.5, PointerHalfWidth));
-
-        const QRectF chip = chip_rect(r);
-        paint_chip(p, chip, colour, QString(label));
-
-        QColor text_colour(fore);
-        text_colour.setAlpha(255);
-        p.setPen(text_colour);
-        p.drawText(QRectF(chip.right() + ItemGap, r.top(), _text_size.width(), r.height()),
-                   Qt::AlignCenter, text);
+        paint_box(p, rect, r, tip_x, opaque(color), back, false,
+                  QString(label), text, QRect(), false);
         p.restore();
         return;
     }

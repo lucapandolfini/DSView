@@ -74,9 +74,9 @@ public:
     QRect get_close_rect(const QRect &rect);
 
 	/**
-	 * Paints the cursor's label to the ruler, in the style of the
-	 * measurement boxes: a see-through rounded box edged in the cursor's
-	 * colour, pointing at the cursor, with its number in a chip.
+	 * Paints the cursor's label to the ruler, shaped like the measurement
+	 * boxes: a rounded box filled with the cursor's colour, slightly
+	 * see-through, pointing at the cursor, with its number in a chip.
 	 * @param p The painter to draw with.
 	 * @param rect The rectangle of the ruler client area.
 	 * @param prefix The index of the SI prefix to use.
@@ -131,8 +131,14 @@ private:
     QString label_text(bool show_samples);
     QRect label_rect(const QRect &rect, bool &visible, bool has_hoff, int pointer);
     QRectF chip_rect(const QRect &label);
-    void paint_chip(QPainter &p, const QRectF &chip, const QColor &colour,
-        const QString &badge);
+    /**
+     * Paints label box r with its pointer, the chip holding badge, the text
+     * and, unless close is null, the close box.
+     */
+    void paint_box(QPainter &p, const QRect &rect, const QRect &r, double tip_x,
+        const QColor &colour, const QColor &back, bool active,
+        const QString &badge, const QString &text,
+        const QRect &close, bool over_close);
 
 private:
 	QSizeF 		_text_size;

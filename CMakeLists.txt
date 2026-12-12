@@ -822,7 +822,12 @@ endif()
 #===============================================================================
 #= dsview-cli (headless command-line tool)
 #-------------------------------------------------------------------------------
-add_subdirectory(cli)
+# Linux and macOS only: dsview-cli finds its firmware through
+# readlink("/proc/self/exe") and other POSIX paths, which Windows (MinGW)
+# does not have, so it would break the Windows build and installer.
+if(NOT WIN32)
+    add_subdirectory(cli)
+endif()
 
 #===============================================================================
 #= Packaging (handled by CPack)

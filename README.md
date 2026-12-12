@@ -380,9 +380,10 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
 - **`dsview_mcp.py`** is an MCP (Model Context Protocol) server built on it, so
   AI assistants such as Claude Code can capture, decode and summarise signals.
   It needs the packages in `cli/requirements.txt`.
-- `make` builds `dsview-cli` into `build/bin` next to DSView; `make install` and
-  the `.deb` install it in `bin` and the MCP server in `share/DSView/cli`. It
-  finds the device firmware both when installed and from the build folder.
+- On Linux and macOS, `make` builds `dsview-cli` into `build/bin` next to
+  DSView; `make install` and the `.deb` install it in `bin` and the MCP server
+  in `share/DSView/cli`. It finds the device firmware both when installed and
+  from the build folder. The Windows builds don't include it.
 - For use over SSH or from a service, add the user to the udev group (see
   [USB access on Linux](#usb-access-on-linux)).
 

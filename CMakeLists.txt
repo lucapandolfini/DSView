@@ -50,7 +50,9 @@ set(DS_VERSION_STRING  ${DS_VERSION_MAJOR}.${DS_VERSION_MINOR}.${DS_VERSION_MICR
 # release of the tree, and start again at 1 when the version changes. It is
 # shown in the window title, the About dialog and `DSView --version`, as
 # "1.6.3-Fix-v<n>". A plain variable on purpose, not a cache entry, so a reused
-# build folder cannot keep an old number.
+# build folder cannot keep an old number. A release is published by pushing the
+# tag <version>-Fix-v<n> for the commit that sets it (.github/workflows/build.yml
+# checks that the two match).
 set(DS_FIX_REVISION 1)
 set(DS_DISPLAY_VERSION "${DS_VERSION_STRING}-Fix-v${DS_FIX_REVISION}")
 

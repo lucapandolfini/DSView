@@ -3,6 +3,9 @@ name: Build
 on:
   push:
     branches: [ "master" ]
+    # A release: a tag named after the version CMakeLists.txt builds, e.g.
+    # 1.6.3-Fix-v1. Only tags publish files; see the release job at the end.
+    tags: [ "*-Fix-v*" ]
   pull_request:
     branches: [ "master" ]
   workflow_dispatch:
@@ -349,39 +352,67 @@ jobs:
           name: DSView-${{ env.DSVIEW_VERSION }}-windows-x86_64-setup.exe
           path: installer/windows/Output/DSView-${{ env.DSVIEW_VERSION }}-windows-x86_64-setup.exe
 
-  release:
-    name: Publish latest pre-release
-    needs: [linux, windows]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+  # Files are published only for a release. To make one: raise DS_FIX_REVISION
+  # (or the version) in CMakeLists.txt, commit, and push a tag named after it,
+  # e.g. 1.6.3-Fix-v1, either with git or by creating the release on GitHub's
+  # Releases page, which pushes the tag. Pushes to master and pull requests
+  # only build the files; each run keeps them on its own page.
+
+  # Fails at once, before the builds finish, if the tag doesn't name the
+  # version CMakeLists.txt builds (the version the app and the .deb show).
+  check-tag:
+    name: Check the release tag
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      # Only CMakeLists.txt is needed, to read the app version for the title.
       - name: Checkout CMakeLists.txt
         uses: actions/checkout@v6
         with:
           sparse-checkout: CMakeLists.txt
           sparse-checkout-cone-mode: false
 
+      - name: Compare the tag with CMakeLists.txt
+        run: |
+          major="$(sed -nE 's/^set\(DS_VERSION_MAJOR ([0-9]+)\)/\1/p' CMakeLists.txt)"
+          minor="$(sed -nE 's/^set\(DS_VERSION_MINOR ([0-9]+)\)/\1/p' CMakeLists.txt)"
+          micro="$(sed -nE 's/^set\(DS_VERSION_MICRO ([0-9]+)\)/\1/p' CMakeLists.txt)"
+          fix="$(sed -nE 's/^set\(DS_FIX_REVISION ([0-9]+)\)/\1/p' CMakeLists.txt)"
+          expected="${major}.${minor}.${micro}-Fix-v${fix}"
+          if [ "${GITHUB_REF_NAME}" != "${expected}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match CMakeLists.txt, which builds ${expected}. Tag the commit ${expected}, or change the version in CMakeLists.txt first."
+            exit 1
+          fi
+          echo "Tag ${GITHUB_REF_NAME} matches CMakeLists.txt."
+
+  release:
+    name: Publish release
+    needs: [check-tag, linux, windows]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
       - name: Download artifacts
         uses: actions/download-artifact@v7
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: Publish "latest" pre-release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          major="$(sed -nE 's/^set\(DS_VERSION_MAJOR ([0-9]+)\)/\1/p' CMakeLists.txt)"
-          minor="$(sed -nE 's/^set\(DS_VERSION_MINOR ([0-9]+)\)/\1/p' CMakeLists.txt)"
-          micro="$(sed -nE 's/^set\(DS_VERSION_MICRO ([0-9]+)\)/\1/p' CMakeLists.txt)"
-          version="${major}.${minor}.${micro}-dev"
-          gh release delete latest --yes --cleanup-tag --repo "${GITHUB_REPOSITORY}" || true
-          gh release create latest artifacts/* \
-            --repo "${GITHUB_REPOSITORY}" \
-            --title "Latest build ${version}" \
-            --notes "Automated build from commit ${GITHUB_SHA}" \
-            --prerelease \
-            --target "${GITHUB_SHA}"
+          tag="${GITHUB_REF_NAME}"
+          ls -l artifacts
+          if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            # Created on the Releases page: add the files to it, keeping its
+            # title and notes. --clobber replaces files of a re-run.
+            gh release upload "${tag}" artifacts/* --clobber \
+              --repo "${GITHUB_REPOSITORY}"
+          else
+            gh release create "${tag}" artifacts/* \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "DSView ${tag}" \
+              --generate-notes \
+              --verify-tag
+          fi

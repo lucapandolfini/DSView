@@ -428,6 +428,9 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
 - **Continuous builds** for Linux (`.deb` and AppImage) and Windows (portable
   zip and an Inno Setup installer that also stages the WinUSB driver binding, so
   a fresh Windows system detects the hardware without manual driver setup).
+  Every push to `master` builds all four; they are published only for a
+  release, when a tag named after the version in CMakeLists.txt (e.g.
+  `1.6.3-Fix-v1`) is pushed or the release is created on the Releases page.
 - **`make deb`** builds a `dsview` package that installs under `/usr`, is
   versioned `1.6.3+fix<n>` so each release upgrades the previous one, lists the
   libraries it needs (via dpkg-shlibdeps), and reloads the udev rules on

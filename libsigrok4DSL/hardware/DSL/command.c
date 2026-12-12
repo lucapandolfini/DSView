@@ -22,6 +22,7 @@
 #include "command.h"
 #include "dsl.h"
 #include <assert.h>
+#include <stdlib.h>
 #include "../../log.h"
 
 SR_PRIV int command_ctl_wr(libusb_device_handle *devhdl, struct ctl_wr_cmd cmd)
@@ -61,6 +62,39 @@ SR_PRIV int command_ctl_wr(libusb_device_handle *devhdl, struct ctl_wr_cmd cmd)
     return SR_OK;
 }
 
+/*
+ * Between asking the firmware for a value (CMD_CTL_RD_PRE) and reading it
+ * (CMD_CTL_RD). Every register or status read waits this long, so it adds up:
+ * opening a DSLogic takes about 40 reads, mostly in the security check, which
+ * is 0.4 s of waiting at 10 ms. The firmware protocol is not documented, so it
+ * is unknown how much of the 10 ms the firmware needs. The default stays 10 ms;
+ * DSVIEW_USB_READ_DELAY_US sets another value (in microseconds, 0 to 100000)
+ * to try a shorter one on real hardware without rebuilding.
+ */
+#define CTL_RD_DELAY_US_DEFAULT (10 * 1000)
+
+static gulong ctl_rd_delay_us(void)
+{
+    static gsize once = 0;
+    static gulong delay_us = CTL_RD_DELAY_US_DEFAULT;
+
+    if (g_once_init_enter(&once)) {
+        const char *env = g_getenv("DSVIEW_USB_READ_DELAY_US");
+        if (env != NULL && *env != '\0') {
+            char *end = NULL;
+            unsigned long v = strtoul(env, &end, 10);
+            if (end != env && *end == '\0' && v <= 100000) {
+                delay_us = v;
+                sr_info("USB read delay: %lu us (DSVIEW_USB_READ_DELAY_US).", v);
+            } else {
+                sr_warn("Ignoring DSVIEW_USB_READ_DELAY_US=\"%s\": not 0 to 100000.", env);
+            }
+        }
+        g_once_init_leave(&once, 1);
+    }
+    return delay_us;
+}
+
 SR_PRIV int command_ctl_rd(libusb_device_handle *devhdl, struct ctl_rd_cmd cmd)
 {
     int ret;
@@ -78,7 +112,7 @@ SR_PRIV int command_ctl_rd(libusb_device_handle *devhdl, struct ctl_rd_cmd cmd)
         return SR_ERR;
     }
 
-    g_usleep(10*1000);
+    g_usleep(ctl_rd_delay_us());
 
     /* Send the control message. */
     ret = libusb_control_transfer(devhdl, LIBUSB_REQUEST_TYPE_VENDOR |

@@ -83,8 +83,9 @@ stopped early.
 - **Right-drag**: zoom to the span dragged over, as on the waveform.
 - **Double-click**: show the whole capture; double-click again to go back to
   the zoom you had, centred where you clicked.
-- Hovering shows the time under the pointer, counted from the trigger as on the
-  ruler (or the sample number when the ruler shows samples).
+- Hovering shows the time under the pointer, counted as on the ruler (from the
+  trigger, or from the capture start, see **Count time from**), or the sample
+  number when the ruler shows samples.
 
 Clicking and dragging keep the zoom as it is. **Time bar (whole capture, above
 the ruler)** in the Logic Analyzer group turns the bar off; it is on by default.
@@ -204,6 +205,14 @@ from there.
   screens without scrolling; on a narrow screen the columns stack again.
 - Frequencies show "kHz" instead of "KHz"; hold-off times show µs/ms/s instead
   of uS/mS/S; "DBV" is "dBV" in all languages.
+- **Count time from** (Logic Analyzer group) switches between the trigger (the
+  default) and the capture start. From the capture start, the ruler, the cursor
+  labels and the search marker (S), the cursor positions on the Measure panel,
+  the time bar, the hover box and the search results show times and sample
+  numbers from the first sample, without a "+". These match the timestamps in
+  an exported VCD file (to its resolution), which has no trigger or cursors of
+  its own. Oscilloscope mode always counts from the trigger. From
+  [mrehkopf/DSView#32](https://github.com/mrehkopf/DSView/pull/32).
 
 ---
 

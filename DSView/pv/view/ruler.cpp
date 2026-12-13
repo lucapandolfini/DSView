@@ -27,6 +27,7 @@
 #include <cmath>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QStyleOption>
 #include <QCursor>
 #include <vector>
@@ -500,6 +501,8 @@ void Ruler::paint_cursor_labels(QPainter &p, unsigned int prefix, bool has_hoff,
     }
 
     const QPoint mouse = underMouse() ? mapFromGlobal(QCursor::pos()) : QPoint(-1, -1);
+    const QColor fore(palette().color(foregroundRole()));
+    const QColor back(palette().color(backgroundRole()));
 
     // Full-size labels first, to find the ones that would overlap.
     std::vector<std::pair<Cursor*, QRect>> labels;
@@ -549,10 +552,10 @@ void Ruler::paint_cursor_labels(QPainter &p, unsigned int prefix, bool has_hoff,
 
     for (auto &l : labels) {
         if (l.first != front)
-            l.first->paint_label(p, rect(), prefix, has_hoff, show_samples);
+            l.first->paint_label(p, rect(), prefix, has_hoff, show_samples, fore, back);
     }
     if (front != NULL)
-        front->paint_label(p, rect(), prefix, has_hoff, show_samples);
+        front->paint_label(p, rect(), prefix, has_hoff, show_samples, fore, back);
 }
 
 void Ruler::draw_logic_tick_mark(QPainter &p)
@@ -695,12 +698,15 @@ void Ruler::draw_logic_tick_mark(QPainter &p)
     bool bWorkStoped = _view.session().is_stopped_status();
     paint_cursor_labels(p, prefix, bWorkStoped, isShowSamples);
 
+    const QColor back(QWidget::palette().color(QWidget::backgroundRole()));
+    fore.setAlpha(255);
     if (_view.trig_cursor_shown()) {
         _view.get_trig_cursor()->paint_fix_label(p, rect(), prefix, 'T', _view.get_trig_cursor()->get_color(), false, isShowSamples,
-                                                 2 * ValueMargin + text_height - 1);
+                                                 fore, back, 2 * ValueMargin + text_height - 1);
     }
     if (_view.search_cursor_shown()) {
-        _view.get_search_cursor()->paint_fix_label(p, rect(), prefix, 'S', _view.get_search_cursor()->get_color(), true, isShowSamples);
+        _view.get_search_cursor()->paint_fix_label(p, rect(), prefix, 'S', _view.get_search_cursor()->get_color(), true, isShowSamples,
+                                                   fore, back);
     }
 }
 
@@ -805,12 +811,15 @@ void Ruler::draw_osc_tick_mark(QPainter &p)
     bool bWorkStoped = _view.session().is_stopped_status();
     paint_cursor_labels(p, prefix, bWorkStoped, false);
     
+    const QColor back(QWidget::palette().color(QWidget::backgroundRole()));
+    fore.setAlpha(255);
     if (_view.trig_cursor_shown()) {
         _view.get_trig_cursor()->paint_fix_label(p, rect(), prefix, 'T', _view.get_trig_cursor()->get_color(), false, false,
-                                                 2 * ValueMargin + text_height - 1);
+                                                 fore, back, 2 * ValueMargin + text_height - 1);
     }
     if (_view.search_cursor_shown()) {
-        _view.get_search_cursor()->paint_fix_label(p, rect(), prefix, 'S', _view.get_search_cursor()->get_color(), true, false);
+        _view.get_search_cursor()->paint_fix_label(p, rect(), prefix, 'S', _view.get_search_cursor()->get_color(), true, false,
+                                                   fore, back);
     }
 }
 
@@ -836,54 +845,69 @@ void Ruler::draw_cursor_sel(QPainter &p)
     if (_cursor_sel_x == -1)
         return;
 
-    p.setPen(QPen(Qt::NoPen));
-    p.setBrush(View::Blue);
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
 
     const QPoint pos = QPoint(_view.hover_point().x(), _view.hover_point().y());
-    if (in_cursor_sel_rect(pos) == 0)
-        p.setBrush(View::Orange);
+    const int hit = in_cursor_sel_rect(pos);
+    const double radius = 4.0;
 
-    const int y = height();
+    // The first button: a new cursor here (left click), pointing at the
+    // spot; or, for "go to a cursor" (right click), an arrow to the list.
     const QRectF selRect = get_cursor_sel_rect(0);
-    const QPointF del_points[] = {
-        QPointF(_cursor_sel_x + CursorSelWidth / 2, (selRect.top() + CursorSelWidth / 2)),
-        QPointF((selRect.left() + selRect.right()) / 2, selRect.top()),
-        selRect.topLeft(),
-        selRect.bottomLeft(),
-        QPointF((selRect.left() + selRect.right()) / 2, selRect.bottom())
-    };
-    const QPointF points[] = {
-        QPointF(_cursor_sel_x, y),
-        selRect.bottomLeft(),
-        selRect.topLeft(),
-        selRect.topRight(),
-        selRect.bottomRight()
-    };
-    p.drawPolygon((_cursor_go_visible ? del_points : points), countof(points));
-
-    auto &cursor_list = _view.get_cursorList();
-
-    if (!cursor_list.empty()) {
-        int index = 1;
-
-        for (auto curosr : cursor_list) {
-            const QRectF cursorRect = get_cursor_sel_rect(index);
-            p.setPen(QPen(Qt::black, 1, Qt::DotLine));
-            p.drawLine(cursorRect.left(), cursorRect.top() + 3,
-                       cursorRect.left(), cursorRect.bottom() - 3);
-            p.setPen(QPen(Qt::NoPen));
-
-            if (in_cursor_sel_rect(pos) == index)
-                p.setBrush(View::Orange);
-            else
-                p.setBrush(curosr->get_color());
-
-            p.drawRect(cursorRect);
-            p.setPen(Qt::black);
-            p.drawText(cursorRect, Qt::AlignCenter | Qt::AlignVCenter, QString::number(index));
-            index++;
-        }
+    const QRectF box = selRect.adjusted(1.0, 0.5, -1.0, -0.5);
+    QPainterPath shape;
+    shape.addRoundedRect(box, radius, radius);
+    if (!_cursor_go_visible) {
+        const double cx = _cursor_sel_x + 0.5;
+        QPainterPath pointer;
+        pointer.moveTo(cx - 5, box.bottom() - radius);
+        pointer.lineTo(cx - 5, box.bottom());
+        pointer.lineTo(cx, height() - 0.5);
+        pointer.lineTo(cx + 5, box.bottom());
+        pointer.lineTo(cx + 5, box.bottom() - radius);
+        pointer.closeSubpath();
+        shape = shape.united(pointer);
     }
+    const QColor button = (hit == 0) ? View::Orange : View::Blue;
+    p.setPen(Qt::NoPen);
+    p.setBrush(button);
+    p.drawPath(shape);
+
+    const QColor glyph = Cursor::text_colour_on(button);
+    const QPointF c = box.center();
+    p.setPen(QPen(glyph, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+    if (_cursor_go_visible) {
+        p.drawLine(QPointF(c.x() - 4.5, c.y()), QPointF(c.x() + 4.5, c.y()));
+        p.drawLine(QPointF(c.x() + 1, c.y() - 3.5), QPointF(c.x() + 4.5, c.y()));
+        p.drawLine(QPointF(c.x() + 1, c.y() + 3.5), QPointF(c.x() + 4.5, c.y()));
+    } else {
+        p.drawLine(QPointF(c.x() - 4.5, c.y()), QPointF(c.x() + 4.5, c.y()));
+        p.drawLine(QPointF(c.x(), c.y() - 4.5), QPointF(c.x(), c.y() + 4.5));
+    }
+
+    // One chip per cursor, in its colour, to move it here or go to it.
+    auto &cursor_list = _view.get_cursorList();
+    QFont font = p.font();
+    font.setBold(true);
+    p.setFont(font);
+    int index = 1;
+    for (auto cursor : cursor_list) {
+        const QRectF chip = get_cursor_sel_rect(index).adjusted(1.0, 0.5, -1.0, -0.5);
+        QColor fill = cursor->get_color();
+        fill.setAlpha(255);
+        if (hit == index)
+            fill = View::Orange;
+        p.setPen(Qt::NoPen);
+        p.setBrush(fill);
+        p.drawRoundedRect(chip, radius, radius);
+        p.setPen(Cursor::text_colour_on(fill));
+        p.drawText(chip, Qt::AlignCenter, QString::number(index));
+        index++;
+    }
+
+    p.restore();
 }
 
 int Ruler::in_cursor_sel_rect(QPointF pos)

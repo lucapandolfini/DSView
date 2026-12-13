@@ -744,7 +744,7 @@ else()
     install(FILES DSView/icons/dsview-256.png DESTINATION share/icons/hicolor/256x256/apps RENAME dsview.png)
 
     if(CMAKE_SYSTEM_NAME MATCHES "Linux")
-        install(FILES DSView/DSView.desktop DESTINATION /usr/share/applications RENAME io.github.schildkroet.dsview.desktop)
+        install(FILES DSView/DSView.desktop DESTINATION share/applications RENAME io.github.schildkroet.dsview.desktop)
         install(FILES DSView/io.github.schildkroet.dsview.appdata.xml DESTINATION /usr/share/metainfo)
         # The .dsl capture type the desktop entry claims. shared-mime-info's
         # dpkg trigger runs update-mime-database for it.

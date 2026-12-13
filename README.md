@@ -170,12 +170,21 @@ from there.
 
 ### Cursors
 
+- Cursor labels are shaped like the measurement boxes: rounded boxes filled
+  with the cursor's colour, slightly see-through, pointing at the cursor. The
+  text is black or white, whichever reads better on the colour; the cursor's
+  number is in a chip, and a small × turns into a red button under the mouse.
+  The label under the mouse or being dragged turns lighter and opaque. The
+  search marker (S) uses the same box, and the trigger band (T) has rounded
+  ends.
 - Labels that would overlap are drawn compact (number only); the one under the
   mouse, or being dragged, expands on top.
 - Labels are sized from the text actually shown; relative times used to be
   clipped.
+- Clicking the ruler offers a rounded **+** button for a new cursor and a
+  numbered chip per cursor, to move it there (right click: go to it).
 
-![Two cursors in this tree, with the 1-2 band and its Δt and frequency label](doc/changelog/cursors.png)
+![Two cursors in this tree: rounded labels filled with the cursor colours, the cursor number in a chip, the 1-2 band and its Δt and frequency label](doc/changelog/cursors.png)
 
 ### Measurement
 
@@ -442,6 +451,11 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
   empty DSView folders), keeps and lists anything else, and keeps files that
   belong to an installed package. **`sudo make purge`** also deletes the DSView
   settings.
+- `make install` puts the desktop entry under the install prefix
+  (`/usr/local/share/applications` by default) next to the icons, instead of
+  always in `/usr/share/applications`; the `.deb` and the AppImage still have
+  it in `/usr/share/applications`. Its name matches the Wayland app id, so
+  desktops such as COSMIC show DSView's icon in the taskbar.
 - The build appends to `CMAKE_CXX_FLAGS` instead of overwriting it, and no
   longer forces `-std=c++11` / `-std=c99`.
 - The window title, the About dialog and `DSView --version` show the fix
@@ -502,7 +516,8 @@ and the logic snapshot.
 
 Changes have since flowed between these forks in both directions. This tree
 also merges [#899](https://github.com/DreamSourceLab/DSView/pull/899) (Nishanth
-Menon) and [#908](https://github.com/DreamSourceLab/DSView/pull/908) (Huang Rui)
+Menon), [#903](https://github.com/DreamSourceLab/DSView/pull/903) (Michael
+Sharman) and [#908](https://github.com/DreamSourceLab/DSView/pull/908) (Huang Rui)
 from DreamSourceLab/DSView, and changes by taotieren. The git history records
 the author of each change.
 

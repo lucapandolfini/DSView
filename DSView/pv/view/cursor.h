@@ -48,6 +48,11 @@ public:
 	static const int ArrowSize;
     static const int CloseSize;
 
+    /**
+     * Black or white, whichever reads better on the given fill.
+     */
+    static QColor text_colour_on(const QColor &fill);
+
 public:
 	/**
 	 * Constructor.
@@ -69,13 +74,17 @@ public:
     QRect get_close_rect(const QRect &rect);
 
 	/**
-	 * Paints the cursor's label to the ruler.
+	 * Paints the cursor's label to the ruler, shaped like the measurement
+	 * boxes: a rounded box filled with the cursor's colour, slightly
+	 * see-through, pointing at the cursor, with its number in a chip.
 	 * @param p The painter to draw with.
 	 * @param rect The rectangle of the ruler client area.
 	 * @param prefix The index of the SI prefix to use.
+	 * @param fore, back The ruler's text and background colours.
 	 */
     void paint_label(QPainter &p, const QRect &rect,
-        unsigned int prefix, bool has_hoff, bool show_samples);
+        unsigned int prefix, bool has_hoff, bool show_samples,
+        const QColor &fore, const QColor &back);
 
     /**
      * Paints a marker such as the trigger 'T' on the ruler. A marker without
@@ -85,7 +94,7 @@ public:
      */
     void paint_fix_label(QPainter &p, const QRect &rect,
         unsigned int prefix, QChar label, QColor color, bool has_hoff, bool show_samples,
-        int labels_bottom = -1);
+        const QColor &fore, const QColor &back, int labels_bottom = -1);
 
     /**
      * Measures the label for get_label_rect(). Call before laying out labels.
@@ -113,12 +122,29 @@ public:
 	}
 
 private:
-	void compute_text_size(QPainter &p, const QString &text);
+    /**
+     * Measures the label: the text, the chip holding badge (none if empty)
+     * and, if closable, the close box.
+     */
+	void compute_text_size(QPainter &p, const QString &text,
+        const QString &badge, bool closable);
     QString label_text(bool show_samples);
+    QRect label_rect(const QRect &rect, bool &visible, bool has_hoff, int pointer);
+    QRectF chip_rect(const QRect &label);
+    /**
+     * Paints label box r with its pointer, the chip holding badge, the text
+     * and, unless close is null, the close box.
+     */
+    void paint_box(QPainter &p, const QRect &rect, const QRect &r, double tip_x,
+        const QColor &colour, const QColor &back, bool active,
+        const QString &badge, const QString &text,
+        const QRect &close, bool over_close);
 
 private:
 	QSizeF 		_text_size;
-    int         _number_width;
+    QSize       _chip_size;
+    int         _label_width;
+    int         _compact_width;
     bool        _compact;
 };
 

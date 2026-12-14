@@ -42,6 +42,7 @@ class IProtocolItemLayerCallback
     public:
         virtual void OnProtocolSetting(void *handle)=0;
         virtual void OnProtocolDelete(void *handle)=0;
+        virtual void OnProtocolShowToggled(void *handle)=0;
         virtual void OnProtocolFormatChanged(QString format, void *handle)=0;
 };
 
@@ -68,10 +69,16 @@ public:
     void set_label_name(QString name);
 
     void update_font();
+
+    // The eye button: open while the decoder's annotations are drawn,
+    // closed while it is hidden. Only shows the state; the dock changes it.
+    void SetShown(bool shown);
+    void retranslate();
   
 private slots: 
     void on_set_protocol(); 
     void on_del_protocol();
+    void on_show_protocol();
     void on_format_select_changed(int index);
 
 public:
@@ -82,6 +89,7 @@ public:
 private:
     QLabel *_protocol_label;
     QLabel *_progress_label;
+    QPushButton *_show_button;
     QPushButton *_set_button;
     QPushButton *_del_button;
     DsComboBox  *_format_combox;
@@ -89,6 +97,7 @@ private:
     QString     _protocolName; //the lable text
     bool        m_bSetting;
     bool        m_singleFlag; 
+    bool        m_shown;
 };
 
  } //dock

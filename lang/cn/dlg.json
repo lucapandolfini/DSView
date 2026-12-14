@@ -1570,5 +1570,13 @@
     {
         "id": "IDS_DLG_TIME_ORIGIN_START",
         "text": "采集开始"
+    },
+    {
+        "id": "IDS_DLG_DECODER_HIDE",
+        "text": "隐藏解码数据"
+    },
+    {
+        "id": "IDS_DLG_DECODER_SHOW",
+        "text": "显示解码数据"
     }
 ]

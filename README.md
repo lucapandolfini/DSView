@@ -47,7 +47,7 @@ window title and the About dialog show the fix revision of the build, e.g.
 | **Event and state search** | Find edges, bus values and pulses with conditions on what happens around them, with timing for every match. |
 | **High/low trace colours** | Low and high levels in their own colours, shaded high areas, buses in their decoder's colour. |
 | **Cursor bands** | Δt and frequency between each pair of cursors; delete the data before or after a cursor. |
-| **Decoders** | Pin decoders on top, copy decoded values, export between cursors, search every column; parallel buses decode over twice as fast. |
+| **Decoders** | Pin decoders on top, show or hide them with one click, copy decoded values, export between cursors, search every column; parallel buses decode over twice as fast. |
 | **65C02 decoder** | Bus cycles and disassembly for the WDC W65C02S and 6502. |
 | **Oscilloscope** | Histograms, channel-to-channel measurement, reference waveforms, persistence, more math. |
 | **`dsview-cli` and MCP server** | Capture without the GUI, as JSON, or let an AI assistant capture and decode. |
@@ -291,6 +291,18 @@ waveform or its tick on the time bar, for **Delete data before cursor n** or
   decoders with many channels.
 
 ![The 65C02 decoder: in the Schildkroet fork the channel list is garbled and the data covers the row names; in this tree the row names sit on top of the data](doc/changelog/decoder.png)
+
+### Show and hide decoders from the Decoders panel
+
+Each decoder in the Decoders panel has an eye button in front of it, as
+suggested in [DreamSourceLab/DSView#700](https://github.com/DreamSourceLab/DSView/issues/700).
+A click hides the decoded data on the waveform, leaving one "Unshown" row, and
+a second click shows it again, without opening the decoder's options. It hides
+the decoders stacked on it too (the 24xx EEPROM on an I²C decoder, say); if
+only some of them are hidden in the options, the eye stays open and hides all.
+The decoder keeps decoding, so the decoding results list doesn't change.
+The eye follows the eye buttons in the decoder's options and the shown state
+read from a session file.
 
 ### Pin decoders on top
 

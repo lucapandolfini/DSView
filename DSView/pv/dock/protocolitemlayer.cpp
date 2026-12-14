@@ -23,6 +23,7 @@
 #include "../dsvdef.h"
 #include <assert.h> 
 #include "../config/appconfig.h"
+#include "../ui/langresource.h"
  
 namespace pv {
 namespace dock {
@@ -37,25 +38,30 @@ ProtocolItemLayer::ProtocolItemLayer(QWidget *parent, QString protocolName, IPro
         m_bSetting = false;
         m_decoderStatus = NULL;
         _trace = NULL;
+        m_shown = true;
 
         _protocol_label = new QLabel(parent);
         _progress_label = new QLabel(parent);
+        _show_button = new QPushButton(parent);
         _set_button = new QPushButton(parent);
         _del_button = new QPushButton(parent);
         _format_combox = new DsComboBox(parent);
 
         QString iconPath = GetIconPath();
+        _show_button->setFlat(true);
         _del_button->setFlat(true);
         _del_button->setIcon(QIcon(iconPath + "/del.svg"));
         _set_button->setFlat(true);
         _set_button->setIcon(QIcon(iconPath + "/gear.svg"));
         _protocol_label->setText(protocolName);
+        SetShown(true);
 
         m_singleFlag = true;     
 
         LoadFormatSelect(false);
  
         QHBoxLayout *hori_layout = this;
+        hori_layout->addWidget(_show_button);
         hori_layout->addWidget(_set_button);
         hori_layout->addWidget(_del_button);
         hori_layout->addWidget(_format_combox);
@@ -66,6 +72,7 @@ ProtocolItemLayer::ProtocolItemLayer(QWidget *parent, QString protocolName, IPro
 
         enable_format(false);
 
+        connect(_show_button, SIGNAL(clicked()),this, SLOT(on_show_protocol()));
         connect(_del_button, SIGNAL(clicked()),this, SLOT(on_del_protocol()));        
         connect(_set_button, SIGNAL(clicked()),this, SLOT(on_set_protocol()));
         connect(_format_combox, SIGNAL(currentIndexChanged(int)),this, SLOT(on_format_select_changed(int)));
@@ -76,6 +83,7 @@ ProtocolItemLayer::ProtocolItemLayer(QWidget *parent, QString protocolName, IPro
 ProtocolItemLayer::~ProtocolItemLayer(){ 
      DESTROY_QT_OBJECT(_progress_label);
      DESTROY_QT_OBJECT(_protocol_label);
+     DESTROY_QT_OBJECT(_show_button);
      DESTROY_QT_OBJECT(_set_button);
      DESTROY_QT_OBJECT(_del_button);
      DESTROY_QT_OBJECT(_format_combox);
@@ -90,6 +98,10 @@ void ProtocolItemLayer::on_set_protocol()
 
 void ProtocolItemLayer::on_del_protocol(){
     m_callback->OnProtocolDelete(this);
+}
+
+void ProtocolItemLayer::on_show_protocol(){
+    m_callback->OnProtocolShowToggled(this);
 }
 
 void ProtocolItemLayer::on_format_select_changed(int index){
@@ -118,6 +130,23 @@ void ProtocolItemLayer::ResetStyle(){
     QString iconPath = GetIconPath();
      _del_button->setIcon(QIcon(iconPath + "/del.svg"));
     _set_button->setIcon(QIcon(iconPath + "/gear.svg"));
+    SetShown(m_shown);
+}
+
+void ProtocolItemLayer::SetShown(bool shown)
+{
+    m_shown = shown;
+    QString iconPath = GetIconPath();
+    _show_button->setIcon(QIcon(iconPath + (shown ? "/shown.svg" : "/hidden.svg")));
+    retranslate();
+}
+
+void ProtocolItemLayer::retranslate()
+{
+    if (m_shown)
+        _show_button->setToolTip(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DECODER_HIDE), "Hide decoded data"));
+    else
+        _show_button->setToolTip(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DECODER_SHOW), "Show decoded data"));
 }
 
 void ProtocolItemLayer::LoadFormatSelect(bool bSingle)

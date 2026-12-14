@@ -87,6 +87,7 @@ public:
 
     void reset_view();
     void update_view_status();
+    void update_show_buttons();
 
 private:
     void retranslateUi();
@@ -98,10 +99,13 @@ private:
     static int decoder_name_cmp(const void *a, const void *b);
     void resize_table_view(data::DecoderModel *decoder_model);
     static bool protocol_sort_callback(const DecoderInfoItem *o1, const DecoderInfoItem *o2);
+    data::DecoderStack* get_decoder_stack(ProtocolItemLayer *lay);
+    static bool stack_shown(data::DecoderStack *stack);
 
     //IProtocolItemLayerCallback
     void OnProtocolSetting(void *handle) override;
     void OnProtocolDelete(void *handle) override;
+    void OnProtocolShowToggled(void *handle) override;
     void OnProtocolFormatChanged(QString format, void *handle) override;
 
     //IKeywordActive

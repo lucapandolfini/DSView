@@ -256,6 +256,10 @@ void ProtocolDock::retranslateUi()
     _matchs_title_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_MATCHING_ITEMS), "Matching Items:"));
     _bot_title_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_PROTOCOL_LIST_VIEWER), "Protocol List Viewer"));
     _pro_keyword_edit->ResetText();
+
+    for (auto item : _protocol_lay_items){
+        item->retranslate();
+    }
 }
 
 void ProtocolDock::reStyle()
@@ -947,10 +951,65 @@ void ProtocolDock::OnProtocolSetting(void *handle){
        if ((*it) == handle){ 
              void *key_handel = (*it)->get_protocol_key_handel();
             _session->rst_decoder_by_key_handel(key_handel);
+            // The options dialog has its own eye buttons.
+            update_show_buttons();
             protocol_updated();
            break;
        } 
    }
+}
+
+// The eye button next to a decoder in the list: hides or shows the decoded
+// data of the decoder and of the decoders stacked on it, as the eye buttons in
+// the decoder's options do one by one. The decoder keeps decoding, and the
+// list of decoded data is unchanged.
+void ProtocolDock::OnProtocolShowToggled(void *handle){
+    for (auto lay : _protocol_lay_items){
+        if (lay == handle){
+            data::DecoderStack *stack = get_decoder_stack(lay);
+            if (stack == NULL)
+                break;
+
+            // Partly shown counts as shown, so the first click hides all.
+            bool show = !stack_shown(stack);
+            for (auto dec : stack->stack())
+                dec->show(show);
+
+            lay->SetShown(show);
+            protocol_updated(); // the trace's row count changes
+            break;
+        }
+    }
+}
+
+data::DecoderStack* ProtocolDock::get_decoder_stack(ProtocolItemLayer *lay)
+{
+    void *key_handel = lay->get_protocol_key_handel();
+
+    for (auto trace : _session->get_decode_signals()){
+        if (trace->decoder()->get_key_handel() == key_handel)
+            return trace->decoder();
+    }
+    return NULL;
+}
+
+bool ProtocolDock::stack_shown(data::DecoderStack *stack)
+{
+    if (stack == NULL)
+        return true;
+
+    for (auto dec : stack->stack()){
+        if (dec->shown())
+            return true;
+    }
+    return false;
+}
+
+void ProtocolDock::update_show_buttons()
+{
+    for (auto lay : _protocol_lay_items){
+        lay->SetShown(stack_shown(get_decoder_stack(lay)));
+    }
 }
 
 void ProtocolDock::OnProtocolDelete(void *handle){

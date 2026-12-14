@@ -82,6 +82,15 @@ QColor blend(const QColor &a, const QColor &b, double t)
                             a.blueF() + (b.blueF() - a.blueF()) * t);
 }
 
+// The middle of the base of the pointer under a box: above the tip, but on
+// the straight part of the box's bottom edge.
+double pointer_base_x(const QRectF &box, double radius, double tip_x, double half_width)
+{
+    const double lo = box.left() + radius + half_width;
+    const double hi = box.right() - radius - half_width;
+    return (lo <= hi) ? qBound(lo, tip_x, hi) : box.center().x();
+}
+
 // A box with a pointer under it whose tip is at (tip_x, tip_y), as one
 // outline, so that the edge runs around both.
 QPainterPath callout_path(const QRectF &box, double radius,
@@ -92,10 +101,7 @@ QPainterPath callout_path(const QRectF &box, double radius,
     if (tip_y <= box.bottom())
         return path;
 
-    // The pointer's base stays on the straight part of the bottom edge.
-    const double lo = box.left() + radius + half_width;
-    const double hi = box.right() - radius - half_width;
-    const double base_x = (lo <= hi) ? qBound(lo, tip_x, hi) : box.center().x();
+    const double base_x = pointer_base_x(box, radius, tip_x, half_width);
 
     QPainterPath pointer;
     pointer.moveTo(base_x - half_width, box.bottom() - radius);
@@ -173,8 +179,16 @@ QRect Cursor::label_rect(const QRect &rect, bool &visible, bool has_hoff, int po
     const int height = _text_size.height() + VPad * 2;
     const int top = rect.height() - height - Cursor::Offset - pointer;
 
+    // Centred on the marker, but kept inside the ruler, so that a label at
+    // either end is read whole: the search marker's at the capture start
+    // shows its "-" when the time counts from the trigger. The pointer under
+    // the box still points at the marker.
+    int left = (int)x - width / 2;
+    if (width <= rect.width())
+        left = qBound(rect.left(), left, rect.right() + 1 - width);
+
     visible = true;
-    return QRect(x - width / 2, top, width, height);
+    return QRect(left, top, width, height);
 }
 
 QRect Cursor::get_label_rect(const QRect &rect, bool &visible, bool has_hoff)
@@ -357,7 +371,11 @@ void Cursor::paint_fix_label(QPainter &p, const QRect &rect,
     font.setBold(true);
     p.setFont(font);
     p.setPen(Qt::white);
-    const QRect arrowRect = QRect(r.bottomLeft().x(), r.bottomLeft().y(), r.width(), ArrowSize);
+    // The letter in the middle of the arrow, which leans towards the marker
+    // where the band is kept inside the ruler.
+    const double base_x = pointer_base_x(band, radius, tip_x, ArrowSize);
+    const int letter_x = (int)floor((2 * base_x + tip_x) / 3);
+    const QRect arrowRect = QRect(letter_x - r.width() / 2, r.bottom(), r.width(), ArrowSize);
     p.drawText(arrowRect, Qt::AlignCenter | Qt::AlignVCenter, label);
     p.restore();
 }

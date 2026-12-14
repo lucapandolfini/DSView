@@ -180,6 +180,10 @@ from there.
   ends.
 - Labels that would overlap are drawn compact (number only); the one under the
   mouse, or being dragged, expands on top.
+- Labels stay inside the ruler at either end, their pointer leaning towards
+  the marker, instead of being cut off: the search marker (S) at the capture
+  start shows its whole time, "-" included, when the time counts from the
+  trigger.
 - Labels are sized from the text actually shown; relative times used to be
   clipped.
 - Clicking the ruler offers a rounded **+** button for a new cursor and a

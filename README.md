@@ -304,6 +304,8 @@ The decoder keeps decoding, so the decoding results list doesn't change.
 The eye follows the eye buttons in the decoder's options and the shown state
 read from a session file.
 
+![Above, all decoders shown; below, after a click on the eye of the I²C decoder, I²C and the 24xx EEPROM stacked on it show one "Unshown" row each and the eye is closed](doc/changelog/decoder-eye.png)
+
 ### Pin decoders on top
 
 Right-click a decoder in the channel list for **Pin to top** or **Unpin**.
@@ -424,11 +426,14 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
 - **`.dsl` file association**: the desktop entry offers DSView for `.dsl`
   captures, under its own MIME type (`application/x-dsview-capture`, a zip
   archive) instead of DSSSL stylesheets' `text/x-dsl`.
-- **`.dsl` file icon**: file managers show `.dsl` captures with a page of logic
+- <img src="DSView/icons/application-x-dsview-capture.svg" width="72" align="right" alt="The .dsl file icon: a page of red, yellow and green logic traces over a blue band with a white wave"> **`.dsl` file icon**: file managers show `.dsl` captures with a page of logic
   traces over the blue wave of the DSView icon, instead of a blank page or no
-  icon. The icon is the MIME type's generic icon as well, as GTK otherwise takes
-  the icon theme's blank page first. `make install` updates the MIME database
-  and the icon cache, and `make uninstall` updates them again.
+  icon. On Linux it is the MIME type's generic icon as well, as GTK otherwise
+  takes the icon theme's blank page first; `make install` updates the MIME
+  database and the icon cache, and `make uninstall` updates them again. The
+  Windows installer associates `.dsl` files with DSView, with the same icon,
+  so a double-click opens them (a task in the installer, on by default;
+  uninstalling removes it).
 - **Trigger in opened files**: a logic capture opened from a file always shows
   its trigger (marker, line, and the ruler counting from it). Whether it did
   used to depend on the build.
@@ -462,7 +467,8 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
 - **Qt6** (Qt5 still builds), with window dragging fixed on **Wayland**.
 - **Continuous builds** for Linux (`.deb` and AppImage) and Windows (portable
   zip and an Inno Setup installer that also stages the WinUSB driver binding, so
-  a fresh Windows system detects the hardware without manual driver setup).
+  a fresh Windows system detects the hardware without manual driver setup, and
+  associates `.dsl` files with DSView).
   Every push to `master` builds all four; they are published only for a
   release, when a tag named after the version in CMakeLists.txt (e.g.
   `1.6.3-Fix-v1`) is pushed or the release is created on the Releases page.

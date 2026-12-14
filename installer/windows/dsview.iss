@@ -40,6 +40,9 @@ SolidCompression=yes
 OutputDir=Output
 OutputBaseFilename=DSView-{#MyAppVersion}-windows-x86_64-setup
 UninstallDisplayIcon={app}\DSView.exe
+; Explorer shows the .dsl icon (see [Registry]) right after setup, instead of
+; after the next logon.
+ChangesAssociations=yes
 
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -48,6 +51,9 @@ Source: "dsl_usb_instruments.inf"; DestDir: "{app}\drivers"; Flags: ignoreversio
 ; installed copy (driver already staged below) from the portable zip (where
 ; it still points the user at Zadig, since pnputil can't run unelevated).
 Source: "installed_via_setup.marker"; DestDir: "{app}"; Flags: ignoreversion
+; Icon of .dsl capture files, made from DSView/icons/application-x-dsview-capture.svg
+; (the Linux one): a page of logic traces over the blue wave of the DSView icon.
+Source: "dsview-capture.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\DSView.exe"
@@ -55,6 +61,25 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\DSView.exe"; Tasks: desktop
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "dslassoc"; Description: "{cm:AssocFileExtension,{#MyAppName},.dsl}"; GroupDescription: "File associations:"
+
+; .dsl captures open in DSView on a double-click and show their own icon. The
+; extension's default names DSView's ProgID; OpenWithProgids keeps DSView under
+; "Open with" if another program takes .dsl over. Uninstalling removes them.
+[Registry]
+Root: HKA; Subkey: "Software\Classes\.dsl"; ValueType: string; ValueName: ""; ValueData: "DSView.Capture"; \
+    Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: dslassoc
+Root: HKA; Subkey: "Software\Classes\.dsl\OpenWithProgids"; ValueType: string; ValueName: "DSView.Capture"; ValueData: ""; \
+    Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: dslassoc
+Root: HKA; Subkey: "Software\Classes\DSView.Capture"; ValueType: string; ValueName: ""; ValueData: "DSView capture"; \
+    Flags: uninsdeletekey; Tasks: dslassoc
+Root: HKA; Subkey: "Software\Classes\DSView.Capture\DefaultIcon"; ValueType: string; ValueName: ""; \
+    ValueData: "{app}\dsview-capture.ico,0"; Tasks: dslassoc
+Root: HKA; Subkey: "Software\Classes\DSView.Capture\shell\open\command"; ValueType: string; ValueName: ""; \
+    ValueData: """{app}\DSView.exe"" ""%1"""; Tasks: dslassoc
+Root: HKA; Subkey: "Software\Classes\Applications\DSView.exe"; Flags: uninsdeletekey; Tasks: dslassoc
+Root: HKA; Subkey: "Software\Classes\Applications\DSView.exe\SupportedTypes"; ValueType: string; ValueName: ".dsl"; \
+    ValueData: ""; Tasks: dslassoc
 
 [Run]
 Filename: "{sys}\pnputil.exe"; Parameters: "/add-driver ""{app}\drivers\dsl_usb_instruments.inf"" /install"; \

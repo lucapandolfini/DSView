@@ -184,6 +184,14 @@ from there.
   clipped.
 - Clicking the ruler offers a rounded **+** button for a new cursor and a
   numbered chip per cursor, to move it there (right click: go to it).
+- **Go to the search and trigger markers** (logic mode): the right-click
+  selection on the ruler offers an **S** and a **T** chip after the numbered
+  ones, and the Cursors list on the Measure panel has an S and a T row after
+  the numbered cursors, with their times; each jumps to its marker. They
+  appear while the marker is shown, in its colour (the search marker's grey
+  follows the theme, and it turns blue on a match). From
+  [mrehkopf/DSView#30](https://github.com/mrehkopf/DSView/pull/30), by way of
+  the Schildkroet fork.
 
 ![Two cursors in this tree: rounded labels filled with the cursor colours, the cursor number in a chip, the 1-2 band and its Δt and frequency label](doc/changelog/cursors.png)
 

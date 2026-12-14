@@ -108,6 +108,11 @@ private:
     // The cursor whose label is at pos, or NULL.
     Cursor* cursor_label_at(const QPoint &pos);
 
+    // The boxes of the cursor selection after the first: the numbered
+    // cursors, then, in the right-click (go to) selection, the search and
+    // trigger cursors that are shown.
+    int cursor_sel_count();
+
     QRectF get_cursor_sel_rect(int index);
 
 private slots:

@@ -423,8 +423,17 @@ void Ruler::mouseReleaseEvent(QMouseEvent *event)
             else {
                 int overCursor;
                 overCursor = in_cursor_sel_rect(event->pos());
-                if (overCursor > 0) {
+                const int numbered = _view.get_cursorList().size();
+
+                if (overCursor > 0 && overCursor <= numbered) {
                     _view.set_cursor_middle(overCursor - 1);
+                }
+                else if (overCursor > numbered) {
+                    // The search or trigger cursor, after the numbered ones.
+                    auto markers = _view.marker_cursors();
+                    const unsigned int m = overCursor - numbered - 1;
+                    if (m < markers.size())
+                        _view.set_cursor_middle(markers[m].cursor);
                 }
 
                 _cursor_go_visible = false;
@@ -912,7 +921,33 @@ void Ruler::draw_cursor_sel(QPainter &p)
         index++;
     }
 
+    // Then, to go to, the search and trigger cursors that are shown, in
+    // their colours.
+    if (_cursor_go_visible) {
+        for (auto &m : _view.marker_cursors()) {
+            const QRectF chip = get_cursor_sel_rect(index).adjusted(1.0, 0.5, -1.0, -0.5);
+            QColor fill = m.cursor->get_color();
+            fill.setAlpha(255);
+            if (hit == index)
+                fill = View::Orange;
+            p.setPen(Qt::NoPen);
+            p.setBrush(fill);
+            p.drawRoundedRect(chip, radius, radius);
+            p.setPen(Cursor::text_colour_on(fill));
+            p.drawText(chip, Qt::AlignCenter, QString(m.label));
+            index++;
+        }
+    }
+
     p.restore();
+}
+
+int Ruler::cursor_sel_count()
+{
+    int count = _view.get_cursorList().size();
+    if (_cursor_go_visible)
+        count += _view.marker_cursors().size();
+    return count;
 }
 
 int Ruler::in_cursor_sel_rect(QPointF pos)
@@ -920,9 +955,9 @@ int Ruler::in_cursor_sel_rect(QPointF pos)
     if (_cursor_sel_x == -1)
         return -1;
 
-    auto &cursor_list = _view.get_cursorList();
+    const int count = cursor_sel_count();
 
-    for (unsigned int i = 0; i < cursor_list.size() + 1; i++) {
+    for (int i = 0; i < count + 1; i++) {
         const QRectF cursorRect = get_cursor_sel_rect(i);
         if (cursorRect.contains(pos))
             return i;

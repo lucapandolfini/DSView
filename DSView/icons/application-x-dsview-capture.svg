@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-  This file is part of the DSView project.
-
-  Icon of DSView capture files (*.dsl, application/x-dsview-capture):
-  a page with logic traces, and the blue of the DSView icon with its sine
-  wave along the bottom.
--->
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!--
+    This file is part of the DSView project.
+
+    Icon of DSView capture files (*.dsl, application/x-dsview-capture):
+    a page with logic traces, and the blue of the DSView icon with its sine
+    wave along the bottom.
+
+    Keep <svg at the top: GTK (gdk-pixbuf) loads icons by their content, and
+    it takes a file for SVG only if "<svg" is within its first 256 bytes.
+  -->
   <!-- page -->
   <path d="M24 8H84L110 34V114A6 6 0 0 1 104 120H24A6 6 0 0 1 18 114V14A6 6 0 0 1 24 8Z"
         fill="#ffffff"/>

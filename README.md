@@ -51,7 +51,7 @@ window title and the About dialog show the fix revision of the build, e.g.
 | **65C02 decoder** | Bus cycles and disassembly for the WDC W65C02S and 6502. |
 | **Oscilloscope** | Histograms, channel-to-channel measurement, reference waveforms, persistence, more math. |
 | **`dsview-cli` and MCP server** | Capture without the GUI, as JSON, or let an AI assistant capture and decode. |
-| **Linux packaging** | `make deb`, `make uninstall`, `.dsl` file association, udev access that works over SSH. |
+| **Linux packaging** | `make deb`, `make uninstall`, `.dsl` file association and icon, udev access that works over SSH. |
 
 Unless stated otherwise, settings are under **Display → Options**, every new
 setting is remembered between sessions, and all new UI text is in English,
@@ -424,6 +424,11 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
 - **`.dsl` file association**: the desktop entry offers DSView for `.dsl`
   captures, under its own MIME type (`application/x-dsview-capture`, a zip
   archive) instead of DSSSL stylesheets' `text/x-dsl`.
+- **`.dsl` file icon**: file managers show `.dsl` captures with a page of logic
+  traces over the blue wave of the DSView icon, instead of a blank page or no
+  icon. The icon is the MIME type's generic icon as well, as GTK otherwise takes
+  the icon theme's blank page first. `make install` updates the MIME database
+  and the icon cache, and `make uninstall` updates them again.
 - **Trigger in opened files**: a logic capture opened from a file always shows
   its trigger (marker, line, and the ruler counting from it). Whether it did
   used to depend on the build.

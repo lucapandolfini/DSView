@@ -746,9 +746,13 @@ else()
     if(CMAKE_SYSTEM_NAME MATCHES "Linux")
         install(FILES DSView/DSView.desktop DESTINATION share/applications RENAME io.github.schildkroet.dsview.desktop)
         install(FILES DSView/io.github.schildkroet.dsview.appdata.xml DESTINATION /usr/share/metainfo)
-        # The .dsl capture type the desktop entry claims. shared-mime-info's
-        # dpkg trigger runs update-mime-database for it.
+        # The .dsl capture type the desktop entry claims, and its icon (the
+        # type's generic icon too, see the XML). For the .deb, the dpkg
+        # triggers of shared-mime-info and hicolor-icon-theme update the
+        # MIME database and the icon cache; for `make install`, the step
+        # below does.
         install(FILES DSView/io.github.schildkroet.dsview.mime.xml DESTINATION /usr/share/mime/packages RENAME io.github.schildkroet.dsview.xml)
+        install(FILES DSView/icons/application-x-dsview-capture.svg DESTINATION share/icons/hicolor/scalable/mimetypes)
 
         add_compile_definitions(_DEFAULT_SOURCE)
 
@@ -794,6 +798,27 @@ else()
         # This copy is for any distribution (the AppImage runs on all of
         # them), so it is the uaccess-only rule.
         install(FILES DSView/DreamSourceLab.rules DESTINATION share/DSView)
+
+        # Straight into the system (`make install`), not into a staging
+        # folder (the .deb, the AppImage): update the MIME database, so .dsl
+        # files get their type and icon at once, and the icon cache of the
+        # hicolor folder, if it has one - GTK doesn't look past a cache for
+        # icons that are missing from it.
+        install(CODE [[
+            if("$ENV{DESTDIR}" STREQUAL "" AND NOT CMAKE_INSTALL_PREFIX MATCHES "/_CPack_Packages/")
+                find_program(DS_UPDATE_MIME update-mime-database)
+                if(DS_UPDATE_MIME)
+                    message(STATUS "Updating the MIME database: /usr/share/mime")
+                    execute_process(COMMAND "${DS_UPDATE_MIME}" /usr/share/mime)
+                endif()
+                set(DS_HICOLOR "${CMAKE_INSTALL_PREFIX}/share/icons/hicolor")
+                find_program(DS_UPDATE_ICONS gtk-update-icon-cache)
+                if(DS_UPDATE_ICONS AND EXISTS "${DS_HICOLOR}/icon-theme.cache")
+                    message(STATUS "Updating the icon cache: ${DS_HICOLOR}")
+                    execute_process(COMMAND "${DS_UPDATE_ICONS}" -q -t -f "${DS_HICOLOR}")
+                endif()
+            endif()
+        ]])
 
     endif()
 

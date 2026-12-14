@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!--
+    This file is part of the DSView project.
+
+    Icon of DSView capture files (*.dsl, application/x-dsview-capture):
+    a page with logic traces, and the blue of the DSView icon with its sine
+    wave along the bottom.
+
+    Keep <svg at the top: GTK (gdk-pixbuf) loads icons by their content, and
+    it takes a file for SVG only if "<svg" is within its first 256 bytes.
+  -->
+  <!-- page -->
+  <path d="M24 8H84L110 34V114A6 6 0 0 1 104 120H24A6 6 0 0 1 18 114V14A6 6 0 0 1 24 8Z"
+        fill="#ffffff"/>
+  <!-- blue band with the sine wave of the DSView icon -->
+  <path d="M18 88H110V114A6 6 0 0 1 104 120H24A6 6 0 0 1 18 114Z" fill="#1185e5"/>
+  <path d="M29 104C37 93.3 45 93.3 53 104S69 114.7 77 104S93 93.3 101 104"
+        fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+  <!-- logic traces, in the colours of the DreamSourceLab logo -->
+  <g fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M30 48H40V38H54V48H62V38H80V48H98" stroke="#ff0000"/>
+    <path d="M30 64H46V54H58V64H72V54H84V64H98" stroke="#ffc000"/>
+    <path d="M30 80H36V70H50V80H66V70H74V80H98" stroke="#00b050"/>
+  </g>
+  <!-- outline and folded corner -->
+  <path d="M24 9H83.6L109 34.4V114A5 5 0 0 1 104 119H24A5 5 0 0 1 19 114V14A5 5 0 0 1 24 9Z"
+        fill="none" stroke="#7a8794" stroke-width="2"/>
+  <path d="M84 8V28A6 6 0 0 0 90 34H110Z" fill="#d5dce3" stroke="#7a8794" stroke-width="2"
+        stroke-linejoin="round"/>
+</svg>

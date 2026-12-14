@@ -6,12 +6,17 @@
   DSView capture files (*.dsl). They are zip archives. The extension is the
   same as for DSSSL stylesheets (text/x-dsl), so the zip header tells the two
   apart, and the desktop entry claims only this type.
+
+  The icon, application-x-dsview-capture, is installed in the hicolor theme.
+  It is the generic icon as well: GTK looks in the whole current theme before
+  hicolor, so with application-x-generic there the theme's blank page would
+  win over the icon in hicolor.
 -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-dsview-capture">
     <comment>DSView capture</comment>
     <sub-class-of type="application/zip"/>
-    <generic-icon name="application-x-generic"/>
+    <generic-icon name="application-x-dsview-capture"/>
     <glob pattern="*.dsl"/>
     <magic priority="60">
       <match type="string" offset="0" value="PK\003\004"/>

@@ -47,11 +47,11 @@ window title and the About dialog show the fix revision of the build, e.g.
 | **Event and state search** | Find edges, bus values and pulses with conditions on what happens around them, with timing for every match. |
 | **High/low trace colours** | Low and high levels in their own colours, shaded high areas, buses in their decoder's colour. |
 | **Cursor bands** | Δt and frequency between each pair of cursors; delete the data before or after a cursor. |
-| **Decoders** | Pin decoders on top, copy decoded values, export between cursors, search every column; parallel buses decode over twice as fast. |
+| **Decoders** | Pin decoders on top, show or hide them with one click, copy decoded values, export between cursors, search every column; parallel buses decode over twice as fast. |
 | **65C02 decoder** | Bus cycles and disassembly for the WDC W65C02S and 6502. |
 | **Oscilloscope** | Histograms, channel-to-channel measurement, reference waveforms, persistence, more math. |
 | **`dsview-cli` and MCP server** | Capture without the GUI, as JSON, or let an AI assistant capture and decode. |
-| **Linux packaging** | `make deb`, `make uninstall`, `.dsl` file association, udev access that works over SSH. |
+| **Linux packaging** | `make deb`, `make uninstall`, `.dsl` file association and icon, udev access that works over SSH. |
 
 Unless stated otherwise, settings are under **Display → Options**, every new
 setting is remembered between sessions, and all new UI text is in English,
@@ -292,6 +292,20 @@ waveform or its tick on the time bar, for **Delete data before cursor n** or
 
 ![The 65C02 decoder: in the Schildkroet fork the channel list is garbled and the data covers the row names; in this tree the row names sit on top of the data](doc/changelog/decoder.png)
 
+### Show and hide decoders from the Decoders panel
+
+Each decoder in the Decoders panel has an eye button in front of it, as
+suggested in [DreamSourceLab/DSView#700](https://github.com/DreamSourceLab/DSView/issues/700).
+A click hides the decoded data on the waveform, leaving one "Unshown" row, and
+a second click shows it again, without opening the decoder's options. It hides
+the decoders stacked on it too (the 24xx EEPROM on an I²C decoder, say); if
+only some of them are hidden in the options, the eye stays open and hides all.
+The decoder keeps decoding, so the decoding results list doesn't change.
+The eye follows the eye buttons in the decoder's options and the shown state
+read from a session file.
+
+![Above, all decoders shown; below, after a click on the eye of the I²C decoder, I²C and the 24xx EEPROM stacked on it show one "Unshown" row each and the eye is closed](doc/changelog/decoder-eye.png)
+
 ### Pin decoders on top
 
 Right-click a decoder in the channel list for **Pin to top** or **Unpin**.
@@ -412,6 +426,14 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
 - **`.dsl` file association**: the desktop entry offers DSView for `.dsl`
   captures, under its own MIME type (`application/x-dsview-capture`, a zip
   archive) instead of DSSSL stylesheets' `text/x-dsl`.
+- <img src="DSView/icons/application-x-dsview-capture.svg" width="72" align="right" alt="The .dsl file icon: a page of red, yellow and green logic traces over a blue band with a white wave"> **`.dsl` file icon**: file managers show `.dsl` captures with a page of logic
+  traces over the blue wave of the DSView icon, instead of a blank page or no
+  icon. On Linux it is the MIME type's generic icon as well, as GTK otherwise
+  takes the icon theme's blank page first; `make install` updates the MIME
+  database and the icon cache, and `make uninstall` updates them again. The
+  Windows installer associates `.dsl` files with DSView, with the same icon,
+  so a double-click opens them (a task in the installer, on by default;
+  uninstalling removes it).
 - **Trigger in opened files**: a logic capture opened from a file always shows
   its trigger (marker, line, and the ruler counting from it). Whether it did
   used to depend on the build.
@@ -445,7 +467,8 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
 - **Qt6** (Qt5 still builds), with window dragging fixed on **Wayland**.
 - **Continuous builds** for Linux (`.deb` and AppImage) and Windows (portable
   zip and an Inno Setup installer that also stages the WinUSB driver binding, so
-  a fresh Windows system detects the hardware without manual driver setup).
+  a fresh Windows system detects the hardware without manual driver setup, and
+  associates `.dsl` files with DSView).
   Every push to `master` builds all four; they are published only for a
   release, when a tag named after the version in CMakeLists.txt (e.g.
   `1.6.3-Fix-v1`) is pushed or the release is created on the Releases page.

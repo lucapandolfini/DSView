@@ -19,6 +19,8 @@
 ##    DSView runs as root;
 ##  - the folders the install created (share/DSView,
 ##    share/libsigrokdecode4DSL), once nothing else is left in them.
+## Then it updates the udev rules, the MIME database and the icon cache for
+## what it removed.
 ## Anything else found in those folders, such as decoders you added yourself,
 ## is kept and listed. So are files that belong to an installed package: the
 ## .deb from `make deb` puts the desktop entry, metainfo and udev rule at the
@@ -65,6 +67,8 @@ set(removed 0)
 set(failed "")
 set(roots "")
 set(udev_changed FALSE)
+set(mime_dirs "")
+set(icon_dirs "")
 
 foreach(f IN LISTS installed)
     if(f STREQUAL "")
@@ -91,6 +95,12 @@ foreach(f IN LISTS installed)
             math(EXPR removed "${removed} + 1")
             if(f MATCHES "/udev/rules\\.d/")
                 set(udev_changed TRUE)
+            endif()
+            if(f MATCHES "^(.*/mime)/packages/")
+                list(APPEND mime_dirs "${CMAKE_MATCH_1}")
+            endif()
+            if(f MATCHES "^(.*/icons/hicolor)/")
+                list(APPEND icon_dirs "${CMAKE_MATCH_1}")
             endif()
         endif()
     endif()
@@ -170,6 +180,31 @@ if(udev_changed)
     if(UDEVADM)
         execute_process(COMMAND "${UDEVADM}" control --reload-rules
                         OUTPUT_QUIET ERROR_QUIET)
+    endif()
+endif()
+
+# The .dsl MIME type and its icon go from the caches too, as `make install`
+# put them there.
+if(mime_dirs)
+    list(REMOVE_DUPLICATES mime_dirs)
+    find_program(UPDATE_MIME update-mime-database)
+    if(UPDATE_MIME)
+        foreach(d IN LISTS mime_dirs)
+            execute_process(COMMAND "${UPDATE_MIME}" "${d}"
+                            OUTPUT_QUIET ERROR_QUIET)
+        endforeach()
+    endif()
+endif()
+if(icon_dirs)
+    list(REMOVE_DUPLICATES icon_dirs)
+    find_program(UPDATE_ICONS gtk-update-icon-cache)
+    if(UPDATE_ICONS)
+        foreach(d IN LISTS icon_dirs)
+            if(EXISTS "${d}/icon-theme.cache")
+                execute_process(COMMAND "${UPDATE_ICONS}" -q -t -f "${d}"
+                                OUTPUT_QUIET ERROR_QUIET)
+            endif()
+        endforeach()
     endif()
 endif()
 

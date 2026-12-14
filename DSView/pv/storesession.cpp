@@ -1652,6 +1652,9 @@ bool StoreSession::load_decoders(dock::ProtocolDock *widget, QJsonArray &dec_arr
         }
     }
 
+    // The eye buttons in the Decoders panel, for the shown states read above.
+    widget->update_show_buttons();
+
     return true;
 }
  

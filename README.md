@@ -514,7 +514,11 @@ shows the command to install it under the right name.
   display latency.
 - Every register read waits 10 ms for the firmware. The environment variable
   `DSVIEW_USB_READ_DELAY_US` (0 to 100000) sets another wait, to try a
-  shorter one on real hardware; opening a DSLogic takes about 40 reads.
+  shorter one on real hardware; opening a DSLogic takes about 40 reads. The
+  waits that relied on those 10 ms now go by time (GPIF_DONE after arming a
+  capture, the security block before each step of the security check), so a
+  shorter wait does not fail a start or the security check on a working
+  device, and no wait sends status reads back to back.
 - The build warns again about functions that do not return a value
   (`-Wreturn-type` was turned off), and errors from the library's internal
   checks are no longer ignored (they were compared with `< 0`, but its error
@@ -523,7 +527,8 @@ shows the command to install it under the right name.
 The test suites in `DSView/tests/search`, `DSView/tests/conditions`,
 `DSView/tests/snapshot` and `DSView/tests/driver` cover the search engine, the
 decoder condition matcher, the logic snapshot, and the DSLogic/DSCope driver's
-transfers, firmware and FPGA loading and opening (against a fake libusb).
+transfers, firmware and FPGA loading, arming, security check and opening
+(against a fake libusb).
 
 ---
 

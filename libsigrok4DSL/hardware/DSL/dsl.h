@@ -61,6 +61,16 @@
  * over 10 ms (see command_ctl_rd()), so this is generous. */
 #define DSL_FPGA_WAIT_MS    2000
 
+/* How long to wait, at least, for the security block to be ready for the
+ * next step of the security check (see dsl_secu_wait_ready()). */
+#define DSL_SECU_WAIT_MS    100
+
+/* Pause between two status reads that found the device not ready yet. Each
+ * read already waits for the firmware (command_ctl_rd()); the pause matters
+ * when DSVIEW_USB_READ_DELAY_US shortens that wait, so that a wait does not
+ * send reads back to back for its whole time limit. */
+#define DSL_POLL_PAUSE_US   1000
+
 #define DSL_REQUIRED_VERSION_MAJOR	2
 #define DSL_REQUIRED_VERSION_MINOR	0
 #define DSL_HDL_VERSION             0x0E

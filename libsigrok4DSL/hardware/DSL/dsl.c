@@ -32,7 +32,6 @@
 
 SR_PRIV int dsl_secuReset(const struct sr_dev_inst *sdi);
 SR_PRIV int dsl_secuWrite(const struct sr_dev_inst *sdi, uint16_t cmd, uint16_t din);
-SR_PRIV gboolean dsl_isSecuReady(const struct sr_dev_inst *sdi);
 SR_PRIV gboolean dsl_isSecuPass(const struct sr_dev_inst *sdi);
 SR_PRIV uint16_t dsl_secuRead(const struct sr_dev_inst *sdi);
 static unsigned int to_bytes_per_ms(struct DSL_context *devc);
@@ -1126,6 +1125,7 @@ static int dsl_wait_hw_status(struct libusb_device_handle *hdl, uint8_t mask,
                    what, timeout_ms, status);
             return SR_ERR;
         }
+        g_usleep(DSL_POLL_PAUSE_US);
     }
 }
 
@@ -1145,8 +1145,6 @@ SR_PRIV int dsl_fpga_arm(const struct sr_dev_inst *sdi)
     const int ch_num = dsl_en_ch_num(sdi);
     uint32_t arm_size;
     struct ctl_wr_cmd wr_cmd;
-    struct ctl_rd_cmd rd_cmd;
-    uint8_t rd_cmd_data;
     gboolean qutr_trig;
     gboolean half_trig;
 
@@ -1390,21 +1388,15 @@ SR_PRIV int dsl_fpga_arm(const struct sr_dev_inst *sdi)
     if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
         return SR_ERR;
 
+    // wait for GPIF_DONE: the settings have reached the FPGA. This was a single
+    // read, which the 10 ms wait of every read (command_ctl_rd()) put well
+    // after the transfer; with a shorter DSVIEW_USB_READ_DELAY_US it could come
+    // before the firmware was done and fail the start.
+    if (dsl_wait_hw_status(hdl, bmGPIF_DONE, DSL_FPGA_WAIT_MS, "Arm FPGA (GPIF_DONE)") != SR_OK)
+        return SR_ERR;
 
-    // check FPGA_DONE bit
-    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
-    rd_cmd.header.offset = 0;
-    rd_cmd.header.size = 1;
-    rd_cmd_data = 0;
-    rd_cmd.data = &rd_cmd_data;
-    if ((ret = command_ctl_rd(hdl, rd_cmd)) != SR_OK)
-        return SR_ERR;
-    if (rd_cmd_data & bmGPIF_DONE) {
-        sr_info("Arm FPGA done");
-        return SR_OK;
-    } else {
-        return SR_ERR;
-    }
+    sr_info("Arm FPGA done");
+    return SR_OK;
 }
 
 SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filename)
@@ -2964,18 +2956,35 @@ Err:
     return SR_ERR;
 }
 
-SR_PRIV gboolean dsl_isSecuReady(const struct sr_dev_inst *sdi)
+/*
+ * Waits for the security block to be ready for the next step. This gave up
+ * after 8 reads that found it not ready, in all steps together: with the
+ * 10 ms wait of every read (command_ctl_rd()) about 80 ms, but with a shorter
+ * DSVIEW_USB_READ_DELAY_US only a few milliseconds, and the check then failed
+ * on a working device. Now each step gives up only after at least
+ * SECU_TRY_CNT reads and at least DSL_SECU_WAIT_MS, so it waits no less than
+ * before whatever the delay. A read that fails ends the wait at once, instead
+ * of counting as "not ready".
+ */
+static int dsl_secu_wait_ready(const struct sr_dev_inst *sdi)
 {
-    uint8_t temp;
-    if (dsl_rd_reg(sdi, SEC_CTRL_ADDR, &temp) != SR_OK) goto Err;
+    const gint64 deadline = g_get_monotonic_time() + (gint64)DSL_SECU_WAIT_MS * 1000;
+    int reads = 0;
+    uint8_t ctrl;
 
-    if (temp & bmSECU_READY)
-        return TRUE;
-    else
-        return FALSE;
-Err:
-    sr_err("Sent dsl_rd_reg(SEC_XXX_ADDR) command failed.");
-    return FALSE;
+    while (1) {
+        if (dsl_rd_reg(sdi, SEC_CTRL_ADDR, &ctrl) != SR_OK) {
+            sr_err("Security check: failed to read the security status.");
+            return SR_ERR;
+        }
+        if (ctrl & bmSECU_READY)
+            return SR_OK;
+        if (++reads >= SECU_TRY_CNT && g_get_monotonic_time() >= deadline) {
+            sr_err("Get security ready failed.");
+            return SR_ERR;
+        }
+        g_usleep(DSL_POLL_PAUSE_US);
+    }
 }
 
 SR_PRIV gboolean dsl_isSecuPass(const struct sr_dev_inst *sdi)
@@ -3011,8 +3020,6 @@ Err:
  */
 SR_PRIV int dsl_secuCheck(const struct sr_dev_inst *sdi, uint16_t* encryption, int steps)
 {
-    int tryCnt = SECU_TRY_CNT;
-
     dsl_secuReset(sdi);
     if (dsl_isSecuPass(sdi))
         return SR_ERR;
@@ -3020,12 +3027,8 @@ SR_PRIV int dsl_secuCheck(const struct sr_dev_inst *sdi, uint16_t* encryption, i
     while(steps--) {
         if (dsl_isSecuPass(sdi))
             return SR_ERR;
-        while(!dsl_isSecuReady(sdi)) {
-            if (tryCnt-- == 0) {
-                sr_err("Get security ready failed.");
-                return SR_ERR;
-            }
-        }
+        if (dsl_secu_wait_ready(sdi) != SR_OK)
+            return SR_ERR;
         if (dsl_secuRead(sdi) != 0)
             return SR_ERR;
         dsl_secuWrite(sdi, SECU_CHECK, encryption[steps]);

@@ -27,6 +27,21 @@ extern int fake_cpu_reset_set, fake_cpu_reset_released;
 extern uint8_t fake_hw_status;
 extern uint8_t fake_hdl_version;
 
+/* DSL_CTL_HW_STATUS reads since fake_reset(). If fake_hw_status_seq is set,
+ * it gives the value of the nth read (1 = the first) instead of
+ * fake_hw_status, for a status that changes while the driver waits. */
+extern int fake_hw_status_reads;
+typedef uint8_t (*fake_hw_status_fn)(int nth);
+extern fake_hw_status_fn fake_hw_status_seq;
+
+/*
+ * Answers a read of one FPGA register (dsl_rd_reg(): DSL_CTL_I2C_STATUS at
+ * offset addr). Return 1 with *value set to answer it; 0 leaves the default
+ * answer. Not called for other reads.
+ */
+typedef int (*fake_reg_read_fn)(uint16_t addr, uint8_t *value);
+extern fake_reg_read_fn fake_reg_read;
+
 /*
  * Called before a control transfer is answered. Return 1 to fail it with
  * LIBUSB_ERROR_IO. dest is the DSL command destination of a read (the one

@@ -324,6 +324,16 @@ static void test_loop_resubmit_failure(void)
 
 static char bitfile[64];
 
+/* Fails the hardware status reads from the nth one (1 = the first) on. */
+static int fail_status_from;
+static int status_reads_seen;
+
+static int fail_status_reads(uint8_t request_type, uint8_t request, uint16_t value, int dest)
+{
+    (void)request_type; (void)request; (void)value;
+    return dest == DSL_CTL_HW_STATUS && ++status_reads_seen >= fail_status_from;
+}
+
 /* Item 2: FPGA configuration fails when the FPGA does not answer, instead
  * of looping forever. */
 static void test_fpga_config(void)
@@ -353,10 +363,136 @@ static void test_fpga_config(void)
     CHECK_EQ(dsl_fpga_config((libusb_device_handle *)0x4000, bitfile), SR_ERR);
     CHECK_EQ(fake_bulk_out_bytes, 5000);
 
+    /* A status read fails while waiting for GPIF_DONE (the second read) or
+     * FPGA_DONE (the third), after the image was sent: an error at once.
+     * These waits used to end on a failed read as if the bit had come, and
+     * the configuration was reported as done. */
+    for (int from = 2; from <= 3; from++) {
+        fake_reset();
+        fail_status_from = from;
+        status_reads_seen = 0;
+        fake_ctl_fail = fail_status_reads;
+        t0 = g_get_monotonic_time();
+        CHECK_EQ(dsl_fpga_config((libusb_device_handle *)0x4000, bitfile), SR_ERR);
+        elapsed = (g_get_monotonic_time() - t0) / 1e6;
+        CHECK(elapsed < 0.5);
+        CHECK_EQ(fake_bulk_out_bytes, 5000);
+        CHECK_EQ(status_reads_seen, from);
+    }
+
     /* No file: nothing is sent to the device. */
     fake_reset();
     CHECK_EQ(dsl_fpga_config((libusb_device_handle *)0x4000, "/nonexistent.bin"), SR_ERR);
     CHECK_EQ(fake_ctl_count, 0);
+}
+
+/* SYS_CLR at once, GPIF_DONE only from the 20th status read on. */
+static uint8_t gpif_done_late(int nth)
+{
+    return nth < 20 ? bmSYS_CLR : 0xff;
+}
+
+/* Arming a capture waits for GPIF_DONE after sending the settings, instead
+ * of failing the start when a single read comes before it. */
+static void test_fpga_arm(void)
+{
+    struct sr_dev_inst *sdi = new_device(profile_named("DSLogic", LIBUSB_SPEED_HIGH), LOGIC, 16);
+    struct DSL_context *devc = sdi->priv;
+    struct ds_trigger trig;
+
+    fprintf(stderr, "arming a capture\n");
+
+    memset(&trig, 0, sizeof(trig));
+    trigger = &trig;
+    devc->cur_samplerate = SR_MHZ(100);
+    devc->limit_samples = SR_MHZ(10);
+    devc->actual_samples = SR_MHZ(10);
+
+    fake_reset();
+    CHECK_EQ(dsl_fpga_arm(sdi), SR_OK);
+    CHECK(fake_bulk_out_bytes > 0);
+    CHECK_EQ(fake_hw_status_reads, 2);
+
+    fake_reset();
+    fake_hw_status_seq = gpif_done_late;
+    CHECK_EQ(dsl_fpga_arm(sdi), SR_OK);
+    CHECK_EQ(fake_hw_status_reads, 20);
+
+    trigger = NULL;
+    free_device(sdi);
+}
+
+/* The security block: ready from the secu_ready_from-th read of its control
+ * register on, never "passed"; its data register reads 0. */
+static int secu_ready_from;
+static int secu_ctrl_reads;
+
+static int secu_regs(uint16_t addr, uint8_t *value)
+{
+    if (addr == SEC_CTRL_ADDR) {
+        *value = ++secu_ctrl_reads >= secu_ready_from ? bmSECU_READY : 0;
+        return 1;
+    }
+    if (addr == SEC_DATA_ADDR || addr == SEC_DATA_ADDR + 1) {
+        *value = 0;
+        return 1;
+    }
+    return 0;
+}
+
+static int fail_i2c_status_reads(uint8_t request_type, uint8_t request, uint16_t value, int dest)
+{
+    (void)request_type; (void)request; (void)value;
+    return dest == DSL_CTL_I2C_STATUS;
+}
+
+/* The security check waits for the security block by time as well as by
+ * count, so that a shorter DSVIEW_USB_READ_DELAY_US (0 here) does not make
+ * it give up on a working device. */
+static void test_security_check(void)
+{
+    struct sr_dev_inst *sdi = new_device(profile_named("DSLogic U3Pro16", LIBUSB_SPEED_SUPER), LOGIC, 16);
+    uint16_t encryption[SECU_STEPS] = { 0 };
+    gint64 t0;
+    double elapsed;
+
+    fprintf(stderr, "security check\n");
+
+    /* Ready at once. */
+    fake_reset();
+    secu_ready_from = 1;
+    secu_ctrl_reads = 0;
+    fake_reg_read = secu_regs;
+    CHECK_EQ(dsl_secuCheck(sdi, encryption, SECU_STEPS), SR_OK);
+
+    /* Ready after more reads than SECU_TRY_CNT, but within DSL_SECU_WAIT_MS:
+     * the count alone gave up here. */
+    fake_reset();
+    secu_ready_from = 3 * SECU_TRY_CNT;
+    secu_ctrl_reads = 0;
+    fake_reg_read = secu_regs;
+    CHECK_EQ(dsl_secuCheck(sdi, encryption, SECU_STEPS), SR_OK);
+
+    /* Never ready: gives up after DSL_SECU_WAIT_MS. */
+    fake_reset();
+    secu_ready_from = G_MAXINT;
+    secu_ctrl_reads = 0;
+    fake_reg_read = secu_regs;
+    t0 = g_get_monotonic_time();
+    CHECK_EQ(dsl_secuCheck(sdi, encryption, SECU_STEPS), SR_ERR);
+    elapsed = (g_get_monotonic_time() - t0) / 1e6;
+    CHECK(elapsed >= DSL_SECU_WAIT_MS / 1000.0 && elapsed < DSL_SECU_WAIT_MS / 1000.0 + 1);
+    CHECK(secu_ctrl_reads >= SECU_TRY_CNT);
+
+    /* The register cannot be read: an error without waiting. */
+    fake_reset();
+    fake_ctl_fail = fail_i2c_status_reads;
+    t0 = g_get_monotonic_time();
+    CHECK_EQ(dsl_secuCheck(sdi, encryption, SECU_STEPS), SR_ERR);
+    elapsed = (g_get_monotonic_time() - t0) / 1e6;
+    CHECK(elapsed < DSL_SECU_WAIT_MS / 1000.0);
+
+    free_device(sdi);
 }
 
 static int fail_firmware_chunks(uint8_t request_type, uint8_t request, uint16_t value, int dest)
@@ -474,6 +610,8 @@ int main(void)
     test_failed_start();
     test_loop_resubmit_failure();
     test_fpga_config();
+    test_fpga_arm();
+    test_security_check();
     test_firmware_upload();
     test_failed_open();
 

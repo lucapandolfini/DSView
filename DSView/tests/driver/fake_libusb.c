@@ -19,6 +19,9 @@ long fake_bulk_out_bytes;
 int fake_cpu_reset_set, fake_cpu_reset_released;
 uint8_t fake_hw_status;
 uint8_t fake_hdl_version;
+int fake_hw_status_reads;
+fake_hw_status_fn fake_hw_status_seq;
+fake_reg_read_fn fake_reg_read;
 fake_ctl_fail_fn fake_ctl_fail;
 
 enum { PENDING, DONE, CANCELLED };
@@ -36,6 +39,7 @@ static int num_pending;
 static int fail_submit_at;
 static int events_locked;
 static int last_read_dest = -1;
+static uint16_t last_read_offset;
 
 void fake_reset(void)
 {
@@ -47,9 +51,13 @@ void fake_reset(void)
     fake_cpu_reset_set = fake_cpu_reset_released = 0;
     fake_hw_status = 0xff;
     fake_hdl_version = 0;
+    fake_hw_status_reads = 0;
+    fake_hw_status_seq = NULL;
+    fake_reg_read = NULL;
     fake_ctl_fail = NULL;
     fail_submit_at = 0;
     last_read_dest = -1;
+    last_read_offset = 0;
 }
 
 void fake_fail_submit_at(int n)
@@ -221,6 +229,7 @@ int libusb_control_transfer(libusb_device_handle *dev_handle, uint8_t request_ty
 
     if (!in && bRequest == CMD_CTL_RD_PRE) {
         last_read_dest = ((const struct ctl_header *)data)->dest;
+        last_read_offset = ((const struct ctl_header *)data)->offset;
         return wLength;
     }
     if (in && bRequest == CMD_CTL_RD) {
@@ -230,9 +239,14 @@ int libusb_control_transfer(libusb_device_handle *dev_handle, uint8_t request_ty
             data[0] = 2; /* DSL_REQUIRED_VERSION_MAJOR */
             break;
         case DSL_CTL_HW_STATUS:
-            data[0] = fake_hw_status;
+            fake_hw_status_reads++;
+            data[0] = fake_hw_status_seq != NULL ?
+                      fake_hw_status_seq(fake_hw_status_reads) : fake_hw_status;
             break;
         case DSL_CTL_I2C_STATUS:
+            if (wLength == 1 && fake_reg_read != NULL &&
+                fake_reg_read(last_read_offset, &data[0]))
+                break;
             data[wLength - 1] = fake_hdl_version; /* HDL_VERSION_ADDR */
             break;
         default:

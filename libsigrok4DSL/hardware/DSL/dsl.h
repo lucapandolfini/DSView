@@ -56,6 +56,21 @@
 #define MAX_EMPTY_POLL      16
 #define MAX_EMPTY_POLL_E8   2
 
+/* How long to wait for the FPGA to report a step of its configuration or
+ * of arming a capture. Each step takes microseconds; a status read alone takes
+ * over 10 ms (see command_ctl_rd()), so this is generous. */
+#define DSL_FPGA_WAIT_MS    2000
+
+/* How long to wait, at least, for the security block to be ready for the
+ * next step of the security check (see dsl_secu_wait_ready()). */
+#define DSL_SECU_WAIT_MS    100
+
+/* Pause between two status reads that found the device not ready yet. Each
+ * read already waits for the firmware (command_ctl_rd()); the pause matters
+ * when DSVIEW_USB_READ_DELAY_US shortens that wait, so that a wait does not
+ * send reads back to back for its whole time limit. */
+#define DSL_POLL_PAUSE_US   1000
+
 #define DSL_REQUIRED_VERSION_MAJOR	2
 #define DSL_REQUIRED_VERSION_MINOR	0
 #define DSL_HDL_VERSION             0x0E
@@ -1477,6 +1492,15 @@ struct DSL_context {
 
     uint64_t ext_samplerate;
 
+    /* When the capture was told to stop, and when the last transfer came
+     * back (monotonic µs): see dsl_cancel_stalled_transfers(). */
+    gint64 abort_time;
+    gint64 last_transfer_time;
+    /* The pending transfers were cancelled: once is enough. */
+    gboolean transfers_cancelled;
+    /* No SR_DF_END for this capture: its start failed before the header. */
+    gboolean quiet_end;
+
     GThread *usb_thread;
     gboolean usb_thread_quit;
 };
@@ -1688,6 +1712,9 @@ SR_PRIV int dsl_dev_status_get(const struct sr_dev_inst *sdi, struct sr_status *
 SR_PRIV unsigned int dsl_get_timeout(const struct sr_dev_inst *sdi);
 SR_PRIV void dsl_stop_usb_event_thread(const struct sr_dev_inst *sdi);
 SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi);
+SR_PRIV void dsl_reset_capture_state(struct DSL_context *devc);
+SR_PRIV void dsl_abort_start(const struct sr_dev_inst *sdi);
+SR_PRIV void dsl_cancel_stalled_transfers(const struct sr_dev_inst *sdi);
 SR_PRIV int dsl_header_size(const struct DSL_context *devc);
 
 SR_PRIV int dsl_destroy_device(struct sr_dev_inst *sdi);

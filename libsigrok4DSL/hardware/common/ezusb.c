@@ -69,13 +69,14 @@ SR_PRIV int ezusb_install_firmware(libusb_device_handle *hdl,
 
 	while (1) {
 		chunksize = fread(buf, 1, 4096, fw);
-		if (chunksize == EOF){
-			sr_err("ezusb_install_firmware(), f-read returns EOF.");
-			result = SR_ERR;
-			break;			
-		}
-		if (chunksize == 0)
+		if (chunksize == 0) {
+			/* fread() never returns EOF: 0 is the end of the file, or an error. */
+			if (ferror(fw)) {
+				sr_err("Unable to read firmware file %s.", filename);
+				result = SR_ERR;
+			}
 			break;
+		}
 
 		ret = libusb_control_transfer(hdl, LIBUSB_REQUEST_TYPE_VENDOR |
 					      LIBUSB_ENDPOINT_OUT, 0xa0, offset,
@@ -119,7 +120,7 @@ SR_PRIV int ezusb_upload_firmware(libusb_device *dev, int configuration,
 		if ((ret = libusb_detach_kernel_driver(hdl, 0)) < 0) {
             sr_err("failed to detach kernel driver: %s",
 					libusb_error_name(ret));
-            return SR_ERR;
+            goto err;
 		}
 	}
 #endif
@@ -127,20 +128,24 @@ SR_PRIV int ezusb_upload_firmware(libusb_device *dev, int configuration,
 	if ((ret = libusb_set_configuration(hdl, configuration)) < 0) {
         sr_err("Unable to set configuration: %s",
 				libusb_error_name(ret));
-        return SR_ERR;
+        goto err;
 	}
 
 	if ((ezusb_reset(hdl, 1)) < 0)
-        return SR_ERR;
+        goto err;
 
-	if (ezusb_install_firmware(hdl, filename) < 0)
-        return SR_ERR;
+	/* SR_ERR is positive in this library: a "< 0" test never failed, and the
+	 * CPU was released into a partial firmware. It stays in reset instead. */
+	if (ezusb_install_firmware(hdl, filename) != SR_OK)
+        goto err;
 
 	if ((ezusb_reset(hdl, 0)) < 0)
-        return SR_ERR;
+        goto err;
 
-	if (hdl != NULL)
-		libusb_close(hdl);
-
+	libusb_close(hdl);
     return SR_OK;
+
+err:
+	libusb_close(hdl);
+	return SR_ERR;
 }

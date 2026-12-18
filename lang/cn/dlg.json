@@ -1633,7 +1633,7 @@
     },
     {
         "id": "IDS_DLG_BUS_SIMPLE",
-        "text": "简单触发 · 十六进制"
+        "text": "设置总线通道的简单触发："
     },
     {
         "id": "IDS_DLG_BUS_STAGE",
@@ -1697,6 +1697,46 @@
     },
     {
         "id": "IDS_DLG_HEADER_KEYS",
-        "text": "上/下方向键选择通道。R、F、1、0 和 C 设置其触发：上升沿、下降沿、高电平、低电平或任一边沿。X 清除触发。"
+        "text": "上/下方向键选择通道。用 R（上升沿）、F（下降沿）、1（高电平）、0（低电平）或 C（上升或下降沿）设置其触发；X 清除触发。"
+    },
+    {
+        "id": "IDS_DLG_MATCH_HELP",
+        "text": "==：通道符合该模式时匹配。!=：不符合时匹配。"
+    },
+    {
+        "id": "IDS_DLG_LOGIC_HELP",
+        "text": "两个模式的组合方式：两者都须匹配（And），或任一匹配（Or）。"
+    },
+    {
+        "id": "IDS_DLG_COUNTER_HELP",
+        "text": "进入下一阶段或触发之前，本阶段需要匹配的次数。"
+    },
+    {
+        "id": "IDS_DLG_CONTIGUOUS_HELP",
+        "text": "匹配必须出现在连续的采样点上，例如持续这么多个采样点的电平。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_CLEAR_ALL",
+        "text": "全部清除"
+    },
+    {
+        "id": "IDS_DLG_TRIG_CLEAR_ALL_HELP",
+        "text": "清除所有通道的触发条件。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NONE",
+        "text": "无触发：采集立即开始。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_ITEM",
+        "text": "%1: %2"
+    },
+    {
+        "id": "IDS_DLG_TRIG_MORE",
+        "text": "%1，另有 %2 个"
+    },
+    {
+        "id": "IDS_DLG_TRIG_SUMMARY",
+        "text": "触发条件：%1。"
     }
 ]

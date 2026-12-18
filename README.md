@@ -281,6 +281,14 @@ test suite in `DSView/tests/search`.
   trigger's letters), and X, Delete or Backspace clear it. A click on a
   header doesn't take the focus, so the main window's keys (F, R, ...) keep
   working.
+- For the simple trigger, the dock says what it will fire on ("Triggers on
+  2: Rising edge, 3: High level.", or that the capture starts at once), with
+  **Clear all** beside it, since the channel headers may be scrolled out of
+  view.
+- The X/0/1/R/F/C legend heads the stage and serial pages, the pattern fields
+  and the trigger buttons on the headers show it as a tooltip, and ==/!=,
+  And/Or, Counter and Contiguous say what they do. Stages count from 1
+  everywhere.
 
 From [mrehkopf/DSView#43](https://github.com/mrehkopf/DSView/pull/43).
 

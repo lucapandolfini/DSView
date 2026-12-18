@@ -266,6 +266,24 @@ test suite in `DSView/tests/search`.
 
 ## Trigger setup
 
+### Trigger type and keys
+
+- **Simple, Advanced and Serial** are three choices in the trigger dock, so
+  the trigger type no longer depends on which tab is showing: a look at the
+  serial settings doesn't switch a stage trigger to serial any more. On the
+  demo device and in stream mode, Advanced and Serial are disabled with the
+  reason below them, instead of a message box after the click.
+- The serial trigger sends only its own settings; edits on the Advanced page
+  used to leak into it.
+- **Trigger keys**: Tab reaches the channel headers, where a frame marks the
+  channel the keys act on. Up, Down, Home and End choose it; R, F, 1, 0 and C
+  set a rising edge, a falling edge, high, low or either edge (the advanced
+  trigger's letters), and X, Delete or Backspace clear it. A click on a
+  header doesn't take the focus, so the main window's keys (F, R, ...) keep
+  working.
+
+From [mrehkopf/DSView#43](https://github.com/mrehkopf/DSView/pull/43).
+
 ### Parallel bus trigger
 
 With a **Parallel** decoder set up, the trigger dock has a **Parallel bus**

@@ -1682,5 +1682,21 @@
     {
         "id": "IDS_DLG_BUS_DONT_CARE",
         "text": "无关"
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_MODES_NEED_DSLOGIC",
+        "text": "高级触发和串行触发需要 DSLogic。"
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_MODES_NO_STREAM",
+        "text": "流模式只支持简单触发。"
+    },
+    {
+        "id": "IDS_DLG_HEADER_NAME",
+        "text": "通道"
+    },
+    {
+        "id": "IDS_DLG_HEADER_KEYS",
+        "text": "上/下方向键选择通道。R、F、1、0 和 C 设置其触发：上升沿、下降沿、高电平、低电平或任一边沿。X 清除触发。"
     }
 ]

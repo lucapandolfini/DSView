@@ -46,6 +46,7 @@ window title and the About dialog show the fix revision of the build, e.g.
 | **Time bar** | The whole capture above the ruler: click, drag or scroll to move through it. |
 | **Fit, Begin, Trig Pos, End** | Fit every channel in the window; jump to the start, the trigger or the end. |
 | **Event and state search** | Find edges, bus values and pulses with conditions on what happens around them, with timing for every match. |
+| **Trigger dock** | Simple, Advanced and Serial as three clear choices, a line saying what the trigger fires on, trigger keys on the channel headers, and a hex value for a parallel bus. |
 | **High/low trace colours** | Low and high levels in their own colours, shaded high areas, buses in their decoder's colour. |
 | **Cursor bands** | Δt and frequency between each pair of cursors; delete the data before or after a cursor. |
 | **Decoders** | Pin decoders on top, show or hide them with one click, copy decoded values, export between cursors, search every column; parallel buses decode over twice as fast. |
@@ -289,16 +290,24 @@ test suite in `DSView/tests/search`.
   and the trigger buttons on the headers show it as a tooltip, and ==/!=,
   And/Or, Counter and Contiguous say what they do. Stages count from 1
   everywhere.
+- The dock shows only what the chosen type uses, in one column that fits its
+  width. On the serial page the bit ruler heads the flags' fields once, and the
+  data channel and bit count share a row, so with 16 channels the page fits a
+  window 1000 pixels high. The channel headers, the dock's fields and the
+  stage tabs have names that screen readers announce.
+- No dialog any more before a capture with a simple trigger on several
+  channels (its "Don't Show Again" didn't stick).
 
-From [mrehkopf/DSView#43](https://github.com/mrehkopf/DSView/pull/43).
+From [mrehkopf/DSView#43](https://github.com/mrehkopf/DSView/pull/43) and
+[#48](https://github.com/mrehkopf/DSView/pull/48).
 
 ### Parallel bus trigger
 
 With a **Parallel** decoder set up, the trigger dock has a **Parallel bus**
-section: choose the bus, type a hex value (`0xA5`, or just `a5`) and press
-**Apply** or Enter. In simple mode it sets the High/Low buttons of the bus's
-data channels; in advanced mode it fills Pattern 0 or Pattern 1 of the stage
-being edited. **Clear** sets those channels back to don't care. D0 is the
+section (until there is one, a line saying so stands in for it): choose the
+bus, type a hex value (`0xA5`, or just `a5`) and press **Apply** or Enter. In
+simple mode it sets the High/Low buttons of the bus's data channels; in
+advanced mode it fills Pattern 0 or Pattern 1 of the stage being edited. **Clear** sets those channels back to don't care. D0 is the
 decoder's D0, whatever the order of the channels, and conditions on other
 channels, such as a clock edge, stay as they are. The field reads the trigger
 back in hex, or shows **Custom** when the bus's channels hold edges or a mix of

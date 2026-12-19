@@ -1770,5 +1770,9 @@
     {
         "id": "IDS_DLG_BUS_EDGES_ONE",
         "text": "Replaces 1 edge condition on a data channel with a level."
+    },
+    {
+        "id": "IDS_DLG_COUNTER_LABEL",
+        "text": "Counter: "
     }
 ]

@@ -48,22 +48,10 @@ Arch:
  $ pacman -S base-devel git cmake glib2 zlib libusb \
    python boost qt6-base qt6-svg fftw
    
-Mac:
-  install git
-  install hombrew
-  brew install gcc
-  brew install g++
-  brew install make
-  brew install cmake
-  brew install gettext
-  brew install glib
-  brew install libusb
-  brew install zlib
-  brew install boost
-  brew install fftw
-  brew install python3
-  brew install qt
-  brew install pkg-config
+macOS (Homebrew):
+ $ brew install cmake pkgconf qtbase qtsvg qttools glib libusb fftw boost python@3.13
+ Then run macos/build-app.sh instead of step 3: it builds DSView.app,
+ makes it self-contained and wraps it in a disk image (see README.md).
 
 
 Step2: Get the DSView source code

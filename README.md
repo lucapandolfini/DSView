@@ -427,7 +427,7 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
 - On Linux and macOS, `make` builds `dsview-cli` into `build/bin` next to
   DSView; `make install` and the `.deb` install it in `bin` and the MCP server
   in `share/DSView/cli`. It finds the device firmware both when installed and
-  from the build folder. The Windows builds don't include it.
+  from the build folder. The Windows builds and the macOS app don't include it.
 - For use over SSH or from a service, add the user to the udev group (see
   [USB access on Linux](#usb-access-on-linux)).
 
@@ -477,11 +477,12 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
 ## Installation and packaging
 
 - **Qt6** (Qt5 still builds), with window dragging fixed on **Wayland**.
-- **Continuous builds** for Linux (`.deb` and AppImage) and Windows (portable
+- **Continuous builds** for Linux (`.deb` and AppImage), Windows (portable
   zip and an Inno Setup installer that also stages the WinUSB driver binding, so
   a fresh Windows system detects the hardware without manual driver setup, and
-  associates `.dsl` files with DSView).
-  Every push to `master` builds all four; they are published only for a
+  associates `.dsl` files with DSView) and macOS (a disk image with a
+  self-contained app for Apple Silicon; see [macOS](#macos)).
+  Every push to `master` builds all five; they are published only for a
   release, when a tag named after the version in CMakeLists.txt (e.g.
   `1.6.3-Fix-v1`) is pushed or the release is created on the Releases page.
 - **`make deb`** builds a `dsview` package that installs under `/usr`, is
@@ -505,6 +506,39 @@ by Nishanth Menon; setup in [cli/README.md](cli/README.md).
 - The window title, the About dialog and `DSView --version` show the fix
   revision (`DS_FIX_REVISION` in CMakeLists.txt), and the About dialog shows
   where this tree comes from.
+
+### macOS
+
+The disk image holds `DSView.app` for Apple Silicon Macs with macOS 15
+(Sequoia) or later. Open it and drag DSView to Applications. The app carries Qt,
+Python and every other library it needs, so nothing else has to be installed,
+and the analyzers need no driver or rule on macOS.
+
+DSView is not signed with an Apple Developer ID, which takes a paid Apple
+membership, so macOS won't open a downloaded copy until you allow it. The app is
+built from this repository's source by its GitHub Actions workflow. To allow it:
+
+1. Open DSView from Applications. macOS says it could not verify that DSView is
+   free of malware and doesn't open it. Close the message without deleting the
+   app.
+2. Open System Settings > Privacy & Security and scroll down to Security, which
+   now mentions DSView. Click "Open Anyway". The button is only there for about
+   an hour after you tried to open the app.
+3. Confirm in the dialog that follows and enter your password or use Touch ID.
+   DSView then starts.
+
+macOS asks again for each new version you download. Instead of these steps you
+can also remove the quarantine flag in a terminal:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/DSView.app
+```
+
+If macOS says instead that DSView "is damaged and can't be opened", the
+download is incomplete or was changed. Download it again.
+
+`dsview-cli` is not in the app. From
+[mrehkopf/DSView](https://github.com/mrehkopf/DSView) (#47, #52).
 
 ### USB access on Linux
 
@@ -579,8 +613,25 @@ make
 sudo make install      # or: make deb, and install the package
 ```
 
-[INSTALL](INSTALL) has the full list of dependencies for other distributions
-and macOS, the CMake commands, and the `make deb` / `make uninstall` details.
+[INSTALL](INSTALL) has the full list of dependencies for other distributions,
+the CMake commands, and the `make deb` / `make uninstall` details.
+
+On macOS, [macos/build-app.sh](macos/build-app.sh) builds `DSView.app` and a
+disk image from Homebrew's packages, as the `macos` CI job does:
+
+```sh
+brew install cmake pkgconf qtbase qtsvg qttools glib libusb fftw boost python@3.13
+macos/build-app.sh
+```
+
+The app ends up in `build-macos/stage/DSView.app` and the disk image in
+`build-macos`. The script copies Qt, the other libraries and Python with its
+standard library into the app, checks that nothing in it still refers to
+Homebrew, and signs it ad hoc. The app needs the macOS version it was built on
+or later, because Homebrew builds its libraries for that version.
+[macos/smoke-test.sh](macos/smoke-test.sh) starts the app offscreen and checks
+in its log that it runs from the bundle, Python loads the decoders and the demo
+device opens; CI runs it with Homebrew moved away.
 
 ## Status
 

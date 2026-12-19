@@ -529,7 +529,7 @@
     },
     {
         "id": "IDS_DLG_DATA_BITS",
-        "text": "Data Bits"
+        "text": "Data Bits: "
     },
     {
         "id": "IDS_DLG_INV",
@@ -1636,10 +1636,6 @@
         "text": "Sets the simple trigger of the bus channels:"
     },
     {
-        "id": "IDS_DLG_BUS_STAGE",
-        "text": "Stage %1 · %2 · %3"
-    },
-    {
         "id": "IDS_DLG_BUS_SELECT_STAGE",
         "text": "Select an active stage trigger."
     },
@@ -1665,7 +1661,7 @@
     },
     {
         "id": "IDS_DLG_BUS_EDGES",
-        "text": "Replaces %1 data-channel edge condition(s) with levels."
+        "text": "Replaces %1 edge conditions on data channels with levels."
     },
     {
         "id": "IDS_DLG_BUS_CHANGED",
@@ -1766,5 +1762,13 @@
     {
         "id": "IDS_DLG_ACC_BUS_PATTERN",
         "text": "Pattern the bus value sets"
+    },
+    {
+        "id": "IDS_DLG_BUS_STAGE_TARGET",
+        "text": "Sets the bus channels in stage %1:"
+    },
+    {
+        "id": "IDS_DLG_BUS_EDGES_ONE",
+        "text": "Replaces 1 edge condition on a data channel with a level."
     }
 ]

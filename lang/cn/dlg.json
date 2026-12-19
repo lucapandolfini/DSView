@@ -529,7 +529,7 @@
     },
     {
         "id": "IDS_DLG_DATA_BITS",
-        "text": "数据位"
+        "text": "数据位： "
     },
     {
         "id": "IDS_DLG_INV",
@@ -1636,10 +1636,6 @@
         "text": "设置总线通道的简单触发："
     },
     {
-        "id": "IDS_DLG_BUS_STAGE",
-        "text": "阶段 %1 · %2 · %3"
-    },
-    {
         "id": "IDS_DLG_BUS_SELECT_STAGE",
         "text": "请选择已启用的阶段触发。"
     },
@@ -1766,5 +1762,13 @@
     {
         "id": "IDS_DLG_ACC_BUS_PATTERN",
         "text": "总线值所设置的模式"
+    },
+    {
+        "id": "IDS_DLG_BUS_STAGE_TARGET",
+        "text": "设置阶段 %1 中的总线通道："
+    },
+    {
+        "id": "IDS_DLG_BUS_EDGES_ONE",
+        "text": "将 1 个数据通道的边沿条件替换为电平。"
     }
 ]

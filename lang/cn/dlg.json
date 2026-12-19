@@ -1738,5 +1738,33 @@
     {
         "id": "IDS_DLG_TRIG_SUMMARY",
         "text": "触发条件：%1。"
+    },
+    {
+        "id": "IDS_DLG_ACC_STAGE",
+        "text": "阶段 %1：%2"
+    },
+    {
+        "id": "IDS_DLG_ACC_STAGE_TAB",
+        "text": "阶段 %1"
+    },
+    {
+        "id": "IDS_DLG_ACC_CHANNELS",
+        "text": "%1，通道 %2 至 %3"
+    },
+    {
+        "id": "IDS_DLG_ACC_MATCH",
+        "text": "%1，比较"
+    },
+    {
+        "id": "IDS_DLG_ACC_LOGIC",
+        "text": "模式组合方式"
+    },
+    {
+        "id": "IDS_DLG_ACC_SERIAL_HEX",
+        "text": "数据值（十六进制）"
+    },
+    {
+        "id": "IDS_DLG_ACC_BUS_PATTERN",
+        "text": "总线值所设置的模式"
     }
 ]

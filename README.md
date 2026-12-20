@@ -291,7 +291,10 @@ test suite in `DSView/tests/search`.
   conditions, edges first, with a Parallel decoder's bus whose channels all
   have levels given as its hex value; **Clear all** beside it turns into
   **Undo** until the next trigger edit. For the advanced trigger, one line per
-  stage, in a list that also picks the stage to edit. For the serial trigger,
+  stage, in a list that also picks the stage to edit; **+** and **×** at the
+  end of a row insert a stage after it or remove it (Insert and Delete with
+  the list focused), and the later stages move with their settings. For the
+  serial trigger,
   what it reads, on which clock edge, and the value it waits for.
 - The advanced and serial conditions can be set per channel, by name, in a
   grid with the channel headers' edge and level buttons: a stage's two

@@ -40,6 +40,7 @@
 #include <QListWidget>
 #include <QTabBar>
 #include <QPointer>
+#include <QStyledItemDelegate>
 #include <QElapsedTimer>
 #include <vector>
 #include "../ui/dscombobox.h"
@@ -207,6 +208,9 @@ private:
     void guard_wheel();
     // Edits the given stage: its settings, the grid, the bus editor's target.
     void select_stage(int stage);
+    // A new stage after this one, or this one removed; later stages move.
+    void insert_stage(int after);
+    void remove_stage(int stage);
     // The grids' rows: the channels that can trigger, by name.
     void update_grid_rows();
     // The grids' buttons from the pattern fields they edit.
@@ -236,6 +240,28 @@ private:
     void write_pattern(PopupLineEdit *low, PopupLineEdit *high, const trigger::ChannelPattern &pattern);
     // The enabled channels the trigger takes (within its channel count).
     QSet<int> trigger_channels() const;
+    // The stages' settings, read from and written to the stage editor, for
+    // adding and removing a stage. Upstream's control interface has these
+    // with the trigger's other settings; this tree needs only the stages.
+    // Patterns map a channel index to one of X 0 1 R F C; a missing channel
+    // means X.
+    struct ControlStage
+    {
+        trigger::ChannelPattern pattern[2];
+        bool    negate[2];
+        bool    or_logic;
+        bool    contiguous;
+        int     count;
+
+        ControlStage();
+    };
+    struct ControlTrigger
+    {
+        QVector<ControlStage> stages;   // the active stages
+    };
+    ControlTrigger control_trigger() const;
+    void set_control_stages(const QVector<ControlStage> &stages);
+    void control_changed();
 
     SigSession *_session;
 
@@ -252,6 +278,9 @@ private:
     QLabel *_mode_note;
     QLabel *_lock_note;
     QPushButton *_copy_simple;
+    QStyledItemDelegate *_stage_delegate = nullptr;
+    QVector<QAbstractButton *> _stage_add_buttons;
+    QVector<QAbstractButton *> _stage_remove_buttons;
     QPointer<QWidget> _scroll_anchor;
     int _scroll_anchor_y = 0;
     QElapsedTimer _scroll_anchor_time;

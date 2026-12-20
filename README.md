@@ -299,7 +299,10 @@ test suite in `DSView/tests/search`.
   F, 0, C and X set a cell, and the arrow keys move through the grid. The
   codes can still be typed.
 - The conditions set on the channel headers belong to the simple trigger;
-  **Copy to stage 1** turns them into the first stage's pattern.
+  **Copy simple trigger to stage 1** turns them into the first stage's
+  pattern. A stage that can't match any sample (a "doesn't match" pattern
+  with no conditions, which the hardware never fires on) is called out in the
+  stage list.
 - The patterns are Pattern 1 and 2, the comparisons read "matches" and
   "doesn't match", and the counter starts at 1, as the hardware counts (a
   saved 0 loads as 1). The serial page's Hex field can be edited and follows

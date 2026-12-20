@@ -308,7 +308,12 @@ test suite in `DSView/tests/search`.
   stage list.
 - The patterns are Pattern 1 and 2, the comparisons read "matches" and
   "doesn't match", and the counter starts at 1, as the hardware counts (a
-  saved 0 loads as 1). The serial page's Hex field can be edited and follows
+  saved 0 loads as 1). A stage whose matches must come in a row shows
+  how long they last at the sample rate of the next capture (**Duration**,
+  "92ns at 250 MHz"; with an external clock, the rate set in Options), and so
+  does its line in the stage list. A time typed there, such as 2.5 us, sets
+  the counter, rounded up to whole samples. The counter stays when the sample
+  rate changes, so the duration follows the rate. The serial page's Hex field can be edited and follows
   the binary value both ways.
 - While a capture runs, and in loop mode, the dock is locked with a note
   saying why; Stop unlocks it at once. The mouse wheel scrolls the dock
@@ -321,8 +326,9 @@ test suite in `DSView/tests/search`.
 From [mrehkopf/DSView#43](https://github.com/mrehkopf/DSView/pull/43),
 [#48](https://github.com/mrehkopf/DSView/pull/48),
 [#49](https://github.com/mrehkopf/DSView/pull/49),
-[#50](https://github.com/mrehkopf/DSView/pull/50) and
-[#54](https://github.com/mrehkopf/DSView/pull/54).
+[#50](https://github.com/mrehkopf/DSView/pull/50),
+[#54](https://github.com/mrehkopf/DSView/pull/54) and
+[#55](https://github.com/mrehkopf/DSView/pull/55).
 
 ### Parallel bus trigger
 

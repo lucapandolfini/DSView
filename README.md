@@ -277,41 +277,59 @@ test suite in `DSView/tests/search`.
 - The serial trigger sends only its own settings; edits on the Advanced page
   used to leak into it.
 - **Trigger keys**: Tab reaches the channel headers, where a frame marks the
-  channel the keys act on. Up, Down, Home and End choose it; R, F, 1, 0 and C
-  set a rising edge, a falling edge, high, low or either edge (the advanced
-  trigger's letters), and X, Delete or Backspace clear it. A click on a
-  header doesn't take the focus, so the main window's keys (F, R, ...) keep
-  working.
-- For the simple trigger, the dock says what it will fire on ("Triggers on
-  2: Rising edge, 3: High level.", or that the capture starts at once), with
-  **Clear all** beside it, since the channel headers may be scrolled out of
-  view.
-- The X/0/1/R/F/C legend heads the stage and serial pages, the pattern fields
-  and the trigger buttons on the headers show it as a tooltip, and ==/!=,
-  And/Or, Counter and Contiguous say what they do. Stages count from 1
-  everywhere.
-- The dock shows only what the chosen type uses, in one column that fits its
-  width. On the serial page the bit ruler heads the flags' fields once, and the
-  data channel and bit count share a row, so with 16 channels the page fits a
-  window 1000 pixels high. The channel headers, the dock's fields and the
-  stage tabs have names that screen readers announce.
+  channel the keys act on, and screen readers hear its name and trigger. Up,
+  Down, Home and End choose it; R, 1, F, 0 and C set a rising edge, high, a
+  falling edge, low or either edge (the advanced trigger's letters), and X,
+  Delete or Backspace clear it. A click on a header doesn't take the focus, so
+  the main window's keys (F, R, ...) keep working.
 - No dialog any more before a capture with a simple trigger on several
   channels (its "Don't Show Again" didn't stick).
 
-From [mrehkopf/DSView#43](https://github.com/mrehkopf/DSView/pull/43) and
-[#48](https://github.com/mrehkopf/DSView/pull/48).
+### What the trigger fires on
+
+- The dock says in words what will fire. For the simple trigger, its
+  conditions, edges first, with a Parallel decoder's bus whose channels all
+  have levels given as its hex value; **Clear all** beside it turns into
+  **Undo** until the next trigger edit. For the advanced trigger, one line per
+  stage, in a list that also picks the stage to edit. For the serial trigger,
+  what it reads, on which clock edge, and the value it waits for.
+- The advanced and serial conditions can be set per channel, by name, in a
+  grid with the channel headers' edge and level buttons: a stage's two
+  patterns side by side, and Start, Stop and Clock on the serial page. R, 1,
+  F, 0, C and X set a cell, and the arrow keys move through the grid. The
+  codes can still be typed.
+- The conditions set on the channel headers belong to the simple trigger;
+  **Copy to stage 1** turns them into the first stage's pattern.
+- The patterns are Pattern 1 and 2, the comparisons read "matches" and
+  "doesn't match", and the counter starts at 1, as the hardware counts (a
+  saved 0 loads as 1). The serial page's Hex field can be edited and follows
+  the binary value both ways.
+- While a capture runs, and in loop mode, the dock is locked with a note
+  saying why; Stop unlocks it at once. The mouse wheel scrolls the dock
+  instead of changing the field under the pointer.
+- The dock shows only what the chosen type uses, in one column, and keeps the
+  same width in every type and language. The legend heads the stage and
+  serial pages, and the fields, buttons and the headers' trigger buttons say
+  what they do in tooltips and to screen readers.
+
+From [mrehkopf/DSView#43](https://github.com/mrehkopf/DSView/pull/43),
+[#48](https://github.com/mrehkopf/DSView/pull/48),
+[#49](https://github.com/mrehkopf/DSView/pull/49),
+[#50](https://github.com/mrehkopf/DSView/pull/50) and
+[#54](https://github.com/mrehkopf/DSView/pull/54).
 
 ### Parallel bus trigger
 
 With a **Parallel** decoder set up, the trigger dock has a **Parallel bus**
-section (until there is one, a line saying so stands in for it): choose the
+section; without one, **Add a Parallel decoder...** sets one up. Choose the
 bus, type a hex value (`0xA5`, or just `a5`) and press **Apply** or Enter. In
 simple mode it sets the High/Low buttons of the bus's data channels; in
-advanced mode it fills Pattern 0 or Pattern 1 of the stage being edited. **Clear** sets those channels back to don't care. D0 is the
-decoder's D0, whatever the order of the channels, and conditions on other
-channels, such as a clock edge, stay as they are. The field reads the trigger
-back in hex, or shows **Custom** when the bus's channels hold edges or a mix of
-levels and don't-care bits. The details are in
+advanced mode it fills Pattern 1 or Pattern 2 of the selected stage. **Don't
+care** sets those channels back to don't care. D0 is the decoder's D0, whatever
+the order of the channels, and conditions on other channels, such as a clock
+edge, stay as they are. The field reads the trigger back in hex, or shows
+**Mixed** when the bus's channels hold edges or a mix of levels and don't-care
+bits; an invalid value names the bit and channel at fault. The details are in
 [doc/parallel-trigger.md](doc/parallel-trigger.md), and the conversion is
 checked by the test in `DSView/tests/trigger`. From
 [mrehkopf/DSView](https://github.com/mrehkopf/DSView).

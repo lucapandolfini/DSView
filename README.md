@@ -311,9 +311,12 @@ test suite in `DSView/tests/search`.
   saved 0 loads as 1). A stage whose matches must come in a row shows
   how long they last at the sample rate of the next capture (**Duration**,
   "92ns at 250 MHz"; with an external clock, the rate set in Options), and so
-  does its line in the stage list. A time typed there, such as 2.5 us, sets
-  the counter, rounded up to whole samples. The counter stays when the sample
-  rate changes, so the duration follows the rate. The serial page's Hex field can be edited and follows
+  does its line in the stage list. A time typed there, such as 2.5 us or
+  2.5u, sets the counter, rounded up to whole samples. The counter stays when
+  the sample rate changes, so the duration follows the rate. (Measured
+  upstream on a DSLogic U3Pro32: the stage counter takes counts above 65535;
+  at 250 MHz a stage of 2,000,000 samples in a row, 8 ms, fired on a level
+  held for 8.6 ms and one of 9 ms did not.) The serial page's Hex field can be edited and follows
   the binary value both ways.
 - While a capture runs, and in loop mode, the dock is locked with a note
   saying why; Stop unlocks it at once. The mouse wheel scrolls the dock

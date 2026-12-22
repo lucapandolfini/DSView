@@ -103,6 +103,10 @@ namespace pv
 
             void commit_settings();
 
+            // The rate selected in the toolbar, which reaches the device only
+            // at Start.
+            uint64_t selected_sample_rate();
+
         signals:
             void sig_store_session_data();
 

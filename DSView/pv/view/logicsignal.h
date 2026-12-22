@@ -116,6 +116,15 @@ public:
 
     void paint_mid_align_sample(QPainter &p, int left, int right, QColor fore, QColor back, uint64_t end_align_sample);
 
+signals:
+    void trigger_changed();
+
+public:
+    // A trigger condition's symbol (POSTRIG, HIGTRIG, NEGTRIG, LOWTRIG or
+    // EDGTRIG) in a box, with the painter's pen, as the channel header shows
+    // it; scale 1 fits a 20px box.
+    static void paint_trigger_glyph(QPainter &p, const QRectF &box, int type, double scale);
+
 protected:
     void paint_type_options(QPainter &p, int right, const QPoint pt, QColor fore);
 

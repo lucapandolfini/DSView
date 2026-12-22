@@ -360,6 +360,11 @@ namespace pv
             commit_hori_res();
         }
 
+        uint64_t SamplingBar::selected_sample_rate()
+        {
+            return _sample_rate.itemData(_sample_rate.currentIndex()).value<uint64_t>();
+        }
+
         void SamplingBar::set_sample_rate(uint64_t sample_rate)
         {
             /* The list is ascending, so walking it backwards picks the highest

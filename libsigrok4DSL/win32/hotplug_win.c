@@ -128,8 +128,10 @@ static int hotplug_wait_timout_win(struct sr_context *ctx)
 {
 	LONG64 settled;
 
-	/* Kept from the default implementation, handles the pending libusb events. */
-	libusb_handle_events_timeout(ctx->libusb_ctx, &ctx->hotplug_tv);
+	/* Kept from the default implementation, handles the pending libusb events,
+	 * except during a capture, which handles them itself. */
+	if (!ctx->hotplug_skip_usb_events)
+		libusb_handle_events_timeout(ctx->libusb_ctx, &ctx->hotplug_tv);
 
 	if (notify_handle == NULL)
 		return SR_OK;

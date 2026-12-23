@@ -32,7 +32,6 @@
 
 SR_PRIV int dsl_secuReset(const struct sr_dev_inst *sdi);
 SR_PRIV int dsl_secuWrite(const struct sr_dev_inst *sdi, uint16_t cmd, uint16_t din);
-SR_PRIV gboolean dsl_isSecuReady(const struct sr_dev_inst *sdi);
 SR_PRIV gboolean dsl_isSecuPass(const struct sr_dev_inst *sdi);
 SR_PRIV uint16_t dsl_secuRead(const struct sr_dev_inst *sdi);
 static unsigned int to_bytes_per_ms(struct DSL_context *devc);
@@ -436,6 +435,10 @@ static int hw_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi)
         sr_err("%s:%d, Failed to get firmware version.",
                 __func__, __LINE__);
         ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
+        /* The next open starts again from libusb_open(): keeping this handle
+         * would leak it. */
+        libusb_close(usb->devhdl);
+        usb->devhdl = NULL;
         return ret;
     }
 
@@ -1091,6 +1094,41 @@ SR_PRIV int dsl_rd_probe(const struct sr_dev_inst *sdi, unsigned char *ctx, uint
     return SR_OK;
 }
 
+/*
+ * Reads the hardware status until one of the bits in mask is set. Gives up
+ * after timeout_ms, so that a board whose FPGA never answers (a corrupt or
+ * wrong image, a hardware fault) fails with an error instead of hanging
+ * DSView in an endless loop of status reads.
+ */
+static int dsl_wait_hw_status(struct libusb_device_handle *hdl, uint8_t mask,
+                              unsigned int timeout_ms, const char *what)
+{
+    struct ctl_rd_cmd rd_cmd;
+    uint8_t status;
+    const gint64 deadline = g_get_monotonic_time() + (gint64)timeout_ms * 1000;
+
+    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
+    rd_cmd.header.offset = 0;
+    rd_cmd.header.size = 1;
+    rd_cmd.data = &status;
+
+    while (1) {
+        status = 0;
+        if (command_ctl_rd(hdl, rd_cmd) != SR_OK) {
+            sr_err("%s: failed to read the hardware status.", what);
+            return SR_ERR;
+        }
+        if (status & mask)
+            return SR_OK;
+        if (g_get_monotonic_time() >= deadline) {
+            sr_err("%s: no answer from the FPGA within %u ms (status 0x%02X).",
+                   what, timeout_ms, status);
+            return SR_ERR;
+        }
+        g_usleep(DSL_POLL_PAUSE_US);
+    }
+}
+
 SR_PRIV int dsl_fpga_arm(const struct sr_dev_inst *sdi)
 {
     struct DSL_context *devc;
@@ -1107,8 +1145,6 @@ SR_PRIV int dsl_fpga_arm(const struct sr_dev_inst *sdi)
     const int ch_num = dsl_en_ch_num(sdi);
     uint32_t arm_size;
     struct ctl_wr_cmd wr_cmd;
-    struct ctl_rd_cmd rd_cmd;
-    uint8_t rd_cmd_data;
     gboolean qutr_trig;
     gboolean half_trig;
 
@@ -1310,16 +1346,8 @@ SR_PRIV int dsl_fpga_arm(const struct sr_dev_inst *sdi)
         return SR_ERR;
     }
     // check sys_clr dessert
-    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
-    rd_cmd.header.size = 1;
-    rd_cmd_data = 0;
-    rd_cmd.data = &rd_cmd_data;
-    while(1) {
-        if ((ret = command_ctl_rd(hdl, rd_cmd)) != SR_OK)
-            return SR_ERR;
-        if (rd_cmd_data & bmSYS_CLR)
-            break;
-    }
+    if (dsl_wait_hw_status(hdl, bmSYS_CLR, DSL_FPGA_WAIT_MS, "Arm FPGA") != SR_OK)
+        return SR_ERR;
 
     // send bulk data
     // setting
@@ -1360,32 +1388,26 @@ SR_PRIV int dsl_fpga_arm(const struct sr_dev_inst *sdi)
     if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
         return SR_ERR;
 
+    // wait for GPIF_DONE: the settings have reached the FPGA. This was a single
+    // read, which the 10 ms wait of every read (command_ctl_rd()) put well
+    // after the transfer; with a shorter DSVIEW_USB_READ_DELAY_US it could come
+    // before the firmware was done and fail the start.
+    if (dsl_wait_hw_status(hdl, bmGPIF_DONE, DSL_FPGA_WAIT_MS, "Arm FPGA (GPIF_DONE)") != SR_OK)
+        return SR_ERR;
 
-    // check FPGA_DONE bit
-    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
-    rd_cmd.header.size = 1;
-    rd_cmd_data = 0;
-    rd_cmd.data = &rd_cmd_data;
-    if ((ret = command_ctl_rd(hdl, rd_cmd)) != SR_OK)
-        return SR_ERR;
-    if (rd_cmd_data & bmGPIF_DONE) {
-        sr_info("Arm FPGA done");
-        return SR_OK;
-    } else {
-        return SR_ERR;
-    }
+    sr_info("Arm FPGA done");
+    return SR_OK;
 }
 
 SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filename)
 {
     FILE *fw;
-    int chunksize, ret;
+    int ret;
     unsigned char *buf;
     int transferred;
     uint64_t filesize;
+    size_t nread;
     struct ctl_wr_cmd wr_cmd;
-    struct ctl_rd_cmd rd_cmd;
-    uint8_t rd_cmd_data;
 	struct stat f_stat;
 
     sr_info("Configure FPGA using \"%s\"", filename);
@@ -1395,8 +1417,9 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
         ds_set_last_error(SR_ERR_FIRMWARE_NOT_EXIST);
         return SR_ERR;
     }
-	
-    if (stat(filename, &f_stat) == -1){
+
+    if (stat(filename, &f_stat) == -1 || f_stat.st_size <= 0) {
+        sr_err("Unable to get the size of FPGA bit file %s.", filename);
         fclose(fw);
         return SR_ERR;
     }
@@ -1409,65 +1432,52 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
         return SR_ERR;
     }
 
+    /* Read all of it before touching the device: the size is announced to the
+     * firmware below, and a short read used to send less than that. */
+    nread = fread(buf, 1, filesize, fw);
+    fclose(fw);
+    if (nread != filesize) {
+        sr_err("Unable to read FPGA bit file %s: got %zu of %llu bytes.",
+               filename, nread, (unsigned long long)filesize);
+        g_free(buf);
+        return SR_ERR;
+    }
+
 	// step0: assert PROG_B low
     wr_cmd.header.dest = DSL_CTL_PROG_B;
     wr_cmd.header.size = 1;
     wr_cmd.data[0] = ~bmWR_PROG_B;
 
-    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK){
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;
-    }
+    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
+        goto err;
 
 	// step1: turn off GREEN/RED led
     wr_cmd.header.dest = DSL_CTL_LED;
     wr_cmd.header.size = 1;
     wr_cmd.data[0] = ~bmLED_GREEN & ~bmLED_RED;
 
-    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK){
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;
-    }
+    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
+        goto err;
 
 	// step2: assert PORG_B high
     wr_cmd.header.dest = DSL_CTL_PROG_B;
     wr_cmd.header.size = 1;
     wr_cmd.data[0] = bmWR_PROG_B;
 
-    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK){
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;
-    }
+    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
+        goto err;
 
 	// step3: wait INIT_B go high
-    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
-    rd_cmd.header.size = 1;
-	rd_cmd_data = 0;
-    rd_cmd.data = &rd_cmd_data;
-
-    while(1) {
-        if ((ret = command_ctl_rd(hdl, rd_cmd)) != SR_OK){
-            fclose(fw);
-            g_free(buf);
-			return SR_ERR;
-        }
-        if (rd_cmd_data & bmFPGA_INIT_B)
-            break;
-    }
+    if (dsl_wait_hw_status(hdl, bmFPGA_INIT_B, DSL_FPGA_WAIT_MS, "Configure FPGA (INIT_B)") != SR_OK)
+        goto err;
 
 	// step4: send config ctl command
     wr_cmd.header.dest = DSL_CTL_INTRDY;
     wr_cmd.header.size = 1;
     wr_cmd.data[0] = (uint8_t)~bmWR_INTRDY;
 
-    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK){
-        fclose(fw);
-        g_free(buf);
-        return SR_ERR;
-    }
+    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
+        goto err;
 
     wr_cmd.header.dest = DSL_CTL_BULK_WR;
     wr_cmd.header.size = 3;
@@ -1477,42 +1487,23 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
 
     if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK) {
         sr_err("Configure FPGA error: send command fpga_config failed.");
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;
+        goto err;
     }
 
 	// step5: send config data
-    chunksize = fread(buf, 1, filesize, fw);
-
-    if (chunksize == EOF){
-        sr_err("dsl_fpga_config(), f-read returns EOF.");
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;	
-    }
-
-    if (chunksize == 0){
-        fclose(fw);
-        g_free(buf);
-		return SR_ERR;
-    }
-
     ret = libusb_bulk_transfer(hdl, 2 | LIBUSB_ENDPOINT_OUT,
-                               buf, chunksize,
+                               buf, (int)filesize,
                                &transferred, 1000);
-    fclose(fw);
     g_free(buf);
-    fw = NULL;
     buf = NULL;
 
     if (ret < 0) {
         sr_err("Unable to configure FPGA of dsl device: %s.",
                 libusb_error_name(ret));
 		return SR_ERR;
-    } else if (transferred != chunksize) {
-        sr_err("Configure FPGA error: expacted transfer size %d; actually %d.",
-                chunksize, transferred);
+    } else if ((uint64_t)transferred != filesize) {
+        sr_err("Configure FPGA error: expacted transfer size %llu; actually %d.",
+                (unsigned long long)filesize, transferred);
 		return SR_ERR;
     }
 
@@ -1524,15 +1515,8 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
 		return SR_ERR;
 
     // step7: check GPIF_DONE
-    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
-    rd_cmd.header.size = 1;
-    rd_cmd_data = 0;
-    rd_cmd.data = &rd_cmd_data;
-    while ((ret = command_ctl_rd(hdl, rd_cmd)) == SR_OK) {
-        if (rd_cmd_data & bmGPIF_DONE) {
-            break;
-        }
-    }
+    if (dsl_wait_hw_status(hdl, bmGPIF_DONE, DSL_FPGA_WAIT_MS, "Configure FPGA (GPIF_DONE)") != SR_OK)
+        return SR_ERR;
 
     // step8: assert INTRDY low
     wr_cmd.header.dest = DSL_CTL_INTRDY;
@@ -1542,21 +1526,17 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
         return SR_ERR;
 
     // step9: check FPGA_DONE bit
-    rd_cmd.header.dest = DSL_CTL_HW_STATUS;
-    rd_cmd.header.size = 1;
-	rd_cmd_data = 0;
-    rd_cmd.data = &rd_cmd_data;
-    while ((ret = command_ctl_rd(hdl, rd_cmd)) == SR_OK) {
-        if (rd_cmd_data & bmFPGA_DONE) {
-            // step10: turn on GREEN led
-            wr_cmd.header.dest = DSL_CTL_LED;
-            wr_cmd.data[0] = bmLED_GREEN;
-            if ((ret = command_ctl_wr(hdl, wr_cmd)) == SR_OK)
-                break;
-        }
-    }
+    if (dsl_wait_hw_status(hdl, bmFPGA_DONE, DSL_FPGA_WAIT_MS, "Configure FPGA (FPGA_DONE)") != SR_OK)
+        return SR_ERR;
 
-    // step10: recover GPIF to be wordwide
+    // step10: turn on GREEN led
+    wr_cmd.header.dest = DSL_CTL_LED;
+    wr_cmd.header.size = 1;
+    wr_cmd.data[0] = bmLED_GREEN;
+    if ((ret = command_ctl_wr(hdl, wr_cmd)) != SR_OK)
+        return SR_ERR;
+
+    // step11: recover GPIF to be wordwide
     wr_cmd.header.dest = DSL_CTL_WORDWIDE;
     wr_cmd.header.size = 1;
     wr_cmd.data[0] = bmWR_WORDWIDE;
@@ -1565,8 +1545,12 @@ SR_PRIV int dsl_fpga_config(struct libusb_device_handle *hdl, const char *filena
         return SR_ERR;
     }
 
-    sr_info("FPGA configure done: %d bytes.", chunksize);
+    sr_info("FPGA configure done: %llu bytes.", (unsigned long long)filesize);
     return SR_OK;
+
+err:
+    g_free(buf);
+    return SR_ERR;
 }
 
 SR_PRIV int dsl_config_get(int id, GVariant **data, const struct sr_dev_inst *sdi,
@@ -1900,6 +1884,21 @@ SR_PRIV int dsl_config_list(int key, GVariant **data, const struct sr_dev_inst *
     return SR_OK;
 }
 
+/*
+ * After an open that failed once the device was opened: release the
+ * interface and close the handle. The library does not close a device whose
+ * open failed, so it used to stay claimed until DSView quit, and the next open
+ * claimed it again from a second handle (LIBUSB_ERROR_BUSY, reported as
+ * another program using it). status is what the device reports afterwards:
+ * SR_ST_INCOMPATIBLE for an FPGA version mismatch, else SR_ST_INACTIVE.
+ */
+static int dsl_dev_open_failed(struct sr_dev_inst *sdi, int status, int ret)
+{
+    dsl_dev_close(sdi);
+    sdi->status = status;
+    return ret;
+}
+
 SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboolean *fpga_done)
 {
     struct sr_usb_dev_inst *usb;
@@ -1971,7 +1970,7 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
         sr_err("%s:%d, Failed to get hardware information.",
             __func__, __LINE__);
         ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
-        return SR_ERR;
+        return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR);
     }
     *fpga_done = (hw_info & bmFPGA_DONE) != 0;
 
@@ -1982,7 +1981,7 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
 
             if (!(fpga_bit = g_try_malloc0(strlen(res_path)+strlen(devc->profile->fpga_bit33) + 5))) {
                 sr_err("fpag_bit path malloc error!");
-                return SR_ERR_MALLOC;
+                return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR_MALLOC);
             }
             strcpy(fpga_bit, res_path);
             strcat(fpga_bit, "/");
@@ -1995,7 +1994,8 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
                 strcat(fpga_bit, devc->profile->fpga_bit50);
                 break;
             default:
-                return SR_ERR;
+                g_free(fpga_bit);
+                return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR);
             }
 
             ret = dsl_fpga_config(usb->devhdl, fpga_bit);
@@ -2005,7 +2005,7 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
                 sr_err("%s:%d, Configure FPGA failed!",
                     __func__, __LINE__);
                 ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
-                return SR_ERR;
+                return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR);
             }
         }
         else {
@@ -2017,16 +2017,14 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
                sr_err("%s:%d, Failed to get FPGA bin version!",
                         __func__, __LINE__);
                ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
-               sdi->status = SR_ST_INACTIVE;
-               return SR_ERR;
+               return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR);
             }
 
             if (hw_info != DSL_HDL_VERSION) {
                sr_err("%s: HDL verison incompatible! device:%02X, target:%02X", __func__, 
                             hw_info, DSL_HDL_VERSION);
                ds_set_last_error(SR_ERR_DEVICE_FIRMWARE_VERSION_LOW);
-               sdi->status = SR_ST_INCOMPATIBLE;
-               return SR_ERR;
+               return dsl_dev_open_failed(sdi, SR_ST_INCOMPATIBLE, SR_ERR);
             }
         }
     }
@@ -2038,7 +2036,7 @@ SR_PRIV int dsl_dev_open(struct sr_dev_driver *di, struct sr_dev_inst *sdi, gboo
         sr_err("%s:%d, Read EEPROM content failed!",
             __func__, __LINE__);
         ds_set_last_error(SR_ERR_DEVICE_USB_IO_ERROR);
-        return SR_ERR;
+        return dsl_dev_open_failed(sdi, SR_ST_INACTIVE, SR_ERR);
     }
 
     if (devc->profile->dev_caps.feature_caps & CAPS_FEATURE_SECURITY) {
@@ -2122,6 +2120,7 @@ SR_PRIV int dsl_dev_acquisition_stop(const struct sr_dev_inst *sdi, void *cb_dat
 
     if (!devc->abort) {
         devc->abort = TRUE;
+        devc->abort_time = g_get_monotonic_time();
         dsl_wr_reg(sdi, CTR0_ADDR, bmFORCE_RDY);
         sr_info("Send command:\"bmFORCE_RDY\"");
     }
@@ -2172,7 +2171,29 @@ static unsigned int get_single_buffer_time(const struct DSL_context *devc)
         return 20;
 }
 
+/*
+ * How much time the stream transfers queued at once can hold. Only the size of
+ * a single transfer (above) sets how soon data reaches the screen; the queue
+ * is the slack for moments when DSView does not take the data at once, before
+ * the device's FIFO overflows. USB 2 devices have 200 ms of it: at USB 2's
+ * ~40 MB/s that is about 8 MB, half the 16 MB Linux allows for all pending
+ * USB transfers by default (usbfs_memory_mb). USB 3 devices stream up to
+ * several hundred MB/s, so their 40 ms already comes close to that limit.
+ */
 static unsigned int get_total_buffer_time(const struct DSL_context *devc)
+{
+    if (devc->profile->usb_speed == LIBUSB_SPEED_SUPER)
+        return 40;
+    else
+        return 200;
+}
+
+/*
+ * The stream-mode poll interval is based on this time rather than on the
+ * queue above, so that a larger queue does not slow the idle polls for
+ * progress and overflow (MAX_EMPTY_POLL of them).
+ */
+static unsigned int get_poll_buffer_time(const struct DSL_context *devc)
 {
     if (devc->profile->usb_speed == LIBUSB_SPEED_SUPER)
         return 40;
@@ -2226,24 +2247,43 @@ static size_t get_buffer_size(const struct sr_dev_inst *sdi)
         return (s + 511ULL) & ~511ULL;
 }
 
+/* Stream transfers that hold ms milliseconds of data, at most NUM_SIMUL_TRANSFERS. */
+static unsigned int stream_transfers_for(const struct sr_dev_inst *sdi, unsigned int ms)
+{
+    struct DSL_context *devc = sdi->priv;
+    unsigned int n = ceil(ms * 1.0f * to_bytes_per_ms(devc) / get_buffer_size(sdi));
+
+    if (n < 1)
+        n = 1;
+    if (n > NUM_SIMUL_TRANSFERS)
+        n = NUM_SIMUL_TRANSFERS;
+    return n;
+}
+
 static unsigned int get_number_of_transfers(const struct sr_dev_inst *sdi)
 {
-    unsigned int n;
     struct DSL_context *devc;
     devc = sdi->priv;
 
-    #ifndef _WIN32
-    /* Total buffer size should be able to hold about 100ms of data. */
-    n = (devc->stream) ? ceil(get_total_buffer_time(devc) * 1.0f * to_bytes_per_ms(devc) / get_buffer_size(sdi)) : 1;
-    #else
-    n = (devc->stream) ? ceil(get_total_buffer_time(devc) * 1.0f * to_bytes_per_ms(devc) / get_buffer_size(sdi)) :
-        (devc->profile->usb_speed == LIBUSB_SPEED_SUPER) ? 16 : 4;
-    #endif
+    if (devc->stream)
+        return stream_transfers_for(sdi, get_total_buffer_time(devc));
 
-    if (n > NUM_SIMUL_TRANSFERS)
-        return NUM_SIMUL_TRANSFERS;
-
-    return n;
+#ifdef _WIN32
+    return (devc->profile->usb_speed == LIBUSB_SPEED_SUPER) ? 16 : 4;
+#else
+    /*
+     * Reading a finished capture back from the device memory (logic buffer
+     * mode): with one 1 MB transfer at a time the bus idled while each block
+     * was handed to DSView. Several queued transfers keep it busy, as on
+     * Windows; receive_transfer() cancels the ones left once all the data is
+     * in. 8 MB at USB 3 stays well inside Linux's default 16 MB for pending
+     * USB transfers. The oscilloscope keeps one transfer per frame: its
+     * calibration changes settings between frames.
+     */
+    if (sdi->mode == LOGIC)
+        return (devc->profile->usb_speed == LIBUSB_SPEED_SUPER) ? 8 : 4;
+    return 1;
+#endif
 }
 
 SR_PRIV unsigned int dsl_get_timeout(const struct sr_dev_inst *sdi)
@@ -2253,13 +2293,12 @@ SR_PRIV unsigned int dsl_get_timeout(const struct sr_dev_inst *sdi)
     struct DSL_context *devc;
     devc = sdi->priv;
 
-    total_size = get_buffer_size(sdi) * get_number_of_transfers(sdi);
-    timeout = total_size / to_bytes_per_ms(devc);
+    if (!devc->stream)
+        return 20;
 
-    if (devc->stream)
-        timeout += timeout / 4; /* Leave a headroom of 25% percent. */
-    else
-        timeout = 20;
+    total_size = get_buffer_size(sdi) * stream_transfers_for(sdi, get_poll_buffer_time(devc));
+    timeout = total_size / to_bytes_per_ms(devc);
+    timeout += timeout / 4; /* Leave a headroom of 25% percent. */
 
     /* Callers use this as a poll/sleep interval; the integer division above
      * truncates to 0 for small buffers at high sample rates, which would turn
@@ -2271,18 +2310,37 @@ static void finish_acquisition(struct DSL_context *devc)
 {
     struct sr_datafeed_packet packet;
 
-    sr_info("%s: send SR_DF_END packet", __func__);
-    /* Terminate session. */
-    packet.type = SR_DF_END;
-    packet.status = SR_PKT_OK;
-    ds_data_forward(devc->cb_data, &packet);
+    /* A capture whose start failed sent no header: DSView would take an end
+     * packet for a finished capture, and decode it. */
+    if (!devc->quiet_end) {
+        sr_info("%s: send SR_DF_END packet", __func__);
+        /* Terminate session. */
+        packet.type = SR_DF_END;
+        packet.status = SR_PKT_OK;
+        ds_data_forward(devc->cb_data, &packet);
+    }
 
     if (devc->num_transfers != 0) {
         devc->num_transfers = 0;
         g_free(devc->transfers);
+        devc->transfers = NULL;
     }
 
     devc->status = DSL_FINISH;
+}
+
+/* Cancel every transfer still pending. Their callbacks then run with
+ * LIBUSB_TRANSFER_CANCELLED and free them as usual. */
+static void cancel_pending_transfers(struct DSL_context *devc)
+{
+    unsigned int i;
+
+    if (devc->transfers == NULL)
+        return;
+    for (i = 0; i < devc->num_transfers; i++) {
+        if (devc->transfers[i] != NULL)
+            libusb_cancel_transfer(devc->transfers[i]);
+    }
 }
 
 static void free_transfer(struct libusb_transfer *transfer, int force)
@@ -2319,10 +2377,12 @@ static void resubmit_transfer(struct libusb_transfer *transfer)
     if ((ret = libusb_submit_transfer(transfer)) == LIBUSB_SUCCESS)
         return;
 
-    free_transfer(transfer, 0);
-    /* TODO: Stop session? */
-
     sr_err("%s: %s", __func__, libusb_error_name(ret));
+
+    /* Forced: in loop mode free_transfer() does not count a transfer freed
+     * during the capture, and a failed resubmit then left the capture waiting
+     * for it forever. The capture goes on with the other transfers. */
+    free_transfer(transfer, 1);
 }
 
 static void get_measure(const struct sr_dev_inst *sdi, uint8_t *buf, uint32_t offset)
@@ -2426,6 +2486,10 @@ static void receive_transfer(struct libusb_transfer *transfer)
     struct DSL_context *devc = transfer->user_data;
     struct sr_dev_inst *sdi = devc->cb_data;
 
+    /* Only logic data has a length to count; for the other modes it stays 0. */
+    logic.length = 0;
+    devc->last_transfer_time = g_get_monotonic_time();
+
     if (devc->status == DSL_START)
         devc->status = DSL_DATA;
 
@@ -2438,6 +2502,12 @@ static void receive_transfer(struct libusb_transfer *transfer)
     switch (transfer->status) {
     case LIBUSB_TRANSFER_COMPLETED:
     case LIBUSB_TRANSFER_TIMED_OUT: /* We may have received some data though. */
+        break;
+    case LIBUSB_TRANSFER_CANCELLED:
+        /* Cancelled by this driver: past the end of the data, or after a stop
+         * the device did not finish. Whatever it holds is not wanted. */
+        if (devc->status == DSL_DATA)
+            devc->status = DSL_STOP;
         break;
     default:
         sr_err("%s: transfer failed, libusb status %d after %d bytes", __func__,
@@ -2532,7 +2602,7 @@ static void receive_transfer(struct libusb_transfer *transfer)
         if ((devc->limit_samples && (devc->num_bytes < devc->actual_bytes || devc->is_loop) )
            || sdi->mode != LOGIC)
         {
-            if (!devc->is_loop){
+            if (sdi->mode == LOGIC && !devc->is_loop){
                 const uint64_t remain_length= devc->actual_bytes - devc->num_bytes;
                 logic.length = min(logic.length, remain_length);
             }
@@ -2549,6 +2619,11 @@ static void receive_transfer(struct libusb_transfer *transfer)
             !devc->is_loop &&
             devc->num_bytes >= devc->actual_bytes) {
             devc->status = DSL_STOP;
+#ifndef _WIN32
+            /* All the data is in: the other queued transfers (see
+             * get_number_of_transfers()) would wait for more forever. */
+            cancel_pending_transfers(devc);
+#endif
         } else if ((sdi->mode == DSO && devc->instant) &&
                    devc->limit_samples &&
                    devc->num_samples >= devc->actual_samples) {
@@ -2583,6 +2658,7 @@ static void receive_header(struct libusb_transfer *transfer)
     devc = transfer->user_data;
     sdi = devc->cb_data;
     trigger_pos = (struct ds_trigger_pos *)transfer->buffer;
+    devc->last_transfer_time = g_get_monotonic_time();
 
     if (devc->status != DSL_ABORT)
         devc->status = DSL_ERROR;
@@ -2649,9 +2725,16 @@ SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi)
     devc->transfers = g_try_malloc0(sizeof(*devc->transfers) * (num_transfers + 1));
     if (!devc->transfers) {
         sr_err("%s: USB transfer malloc failed.", __func__);
+        g_free(trigger_pos);
         return SR_ERR_MALLOC;
     }
-    transfer = libusb_alloc_transfer(0);
+    if (!(transfer = libusb_alloc_transfer(0))) {
+        sr_err("%s: USB transfer allocation failed.", __func__);
+        g_free(trigger_pos);
+        g_free(devc->transfers);
+        devc->transfers = NULL;
+        return SR_ERR_MALLOC;
+    }
     libusb_fill_bulk_transfer(transfer, usb->devhdl,
             6 | LIBUSB_ENDPOINT_IN, (unsigned char *)trigger_pos, dsl_header_size(devc),
             (libusb_transfer_cb_fn)receive_header, devc, 0);
@@ -2660,6 +2743,8 @@ SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi)
                __func__, libusb_error_name(ret));
         libusb_free_transfer(transfer);
         g_free(trigger_pos);
+        g_free(devc->transfers);
+        devc->transfers = NULL;
         devc->status = DSL_ERROR;
         return SR_ERR;
     } else {
@@ -2672,9 +2757,15 @@ SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi)
     for (i = 1; i <= num_transfers; i++) {
         if (!(buf = g_try_malloc0(size))) {
             sr_err("%s: USB transfer buffer malloc failed.", __func__);
-            return SR_ERR_MALLOC;
+            ret = SR_ERR_MALLOC;
+            goto err;
         }
-        transfer = libusb_alloc_transfer(0);
+        if (!(transfer = libusb_alloc_transfer(0))) {
+            sr_err("%s: USB transfer allocation failed.", __func__);
+            g_free(buf);
+            ret = SR_ERR_MALLOC;
+            goto err;
+        }
         libusb_fill_bulk_transfer(transfer, usb->devhdl,
                 6 | LIBUSB_ENDPOINT_IN, buf, size,
                 (libusb_transfer_cb_fn)receive_transfer, devc, 0);
@@ -2683,9 +2774,8 @@ SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi)
                    __func__, libusb_error_name(ret));
             libusb_free_transfer(transfer);
             g_free(buf);
-            devc->status = DSL_ERROR;
-            devc->abort = TRUE;
-            return SR_ERR;
+            ret = SR_ERR;
+            goto err;
         }
         devc->transfers[i] = transfer;
         devc->submitted_transfers++;
@@ -2693,8 +2783,98 @@ SR_PRIV int dsl_start_transfers(const struct sr_dev_inst *sdi)
     }
 
     return SR_OK;
+
+err:
+    /* The transfers already submitted would otherwise complete later, into
+     * the next capture's state. */
+    dsl_abort_start(sdi);
+    return ret;
 }
 
+/*
+ * Reset the state of the transfer bookkeeping for a new capture. Called by
+ * dev_acquisition_start() of each driver.
+ */
+SR_PRIV void dsl_reset_capture_state(struct DSL_context *devc)
+{
+    devc->abort_time = 0;
+    devc->last_transfer_time = 0;
+    devc->transfers_cancelled = FALSE;
+    devc->quiet_end = FALSE;
+}
+
+/*
+ * Undo a capture start that failed once transfers were submitted: cancel them
+ * and reap them here, so that none is left to complete later into the next
+ * capture's state, and without the end packet of a capture that never sent
+ * its header. Called by the thread that is starting the capture.
+ */
+SR_PRIV void dsl_abort_start(const struct sr_dev_inst *sdi)
+{
+    struct DSL_context *devc = sdi->priv;
+    struct drv_context *drvc = sdi->driver->priv;
+    struct timeval tv;
+    const gint64 deadline = g_get_monotonic_time() + 1000 * 1000;
+
+    devc->abort = TRUE;
+    devc->quiet_end = TRUE;
+    devc->status = DSL_ERROR;
+
+    if (devc->submitted_transfers == 0) {
+        /* Nothing to reap; finish_acquisition() will not run. */
+        g_free(devc->transfers);
+        devc->transfers = NULL;
+        devc->num_transfers = 0;
+        return;
+    }
+
+    cancel_pending_transfers(devc);
+    while (devc->submitted_transfers > 0 && g_get_monotonic_time() < deadline) {
+        tv.tv_sec = 0;
+        tv.tv_usec = 100 * 1000;
+        libusb_handle_events_timeout_completed(drvc->sr_ctx->libusb_ctx, &tv, NULL);
+    }
+    if (devc->submitted_transfers > 0)
+        sr_err("%s: %d transfers did not finish after cancelling them.",
+               __func__, devc->submitted_transfers);
+}
+
+/*
+ * After a stop, the device is expected to finish every pending transfer; the
+ * capture ends when the last one comes back. A device that has stopped
+ * answering left the capture running, and DSView collecting, forever. Once
+ * nothing has come back for a while since the stop, cancel what is still
+ * pending. "A while" is measured from the last transfer, so a long upload of
+ * a buffer-mode capture after the stop is not cut short.
+ *
+ * Call it from the thread that services the capture's libusb events.
+ */
+SR_PRIV void dsl_cancel_stalled_transfers(const struct sr_dev_inst *sdi)
+{
+    struct DSL_context *devc = sdi->priv;
+    struct drv_context *drvc = sdi->driver->priv;
+    gint64 since, grace_us;
+
+    if (!devc->abort || devc->abort_time == 0 || devc->transfers_cancelled ||
+        devc->status == DSL_FINISH || devc->num_transfers == 0)
+        return;
+
+    since = max(devc->abort_time, devc->last_transfer_time);
+    grace_us = (gint64)max(2000u, 4 * dsl_get_timeout(sdi)) * 1000;
+    if (g_get_monotonic_time() - since < grace_us)
+        return;
+
+    sr_warn("%s: no transfer came back for %lld ms after the stop: cancelling %d.",
+            __func__, (long long)(grace_us / 1000), devc->submitted_transfers);
+    devc->transfers_cancelled = TRUE;
+
+    /* Holding the event lock keeps transfer callbacks, which free transfers
+     * and the array, from running on another thread meanwhile. */
+    libusb_lock_events(drvc->sr_ctx->libusb_ctx);
+    if (devc->status != DSL_FINISH)
+        cancel_pending_transfers(devc);
+    libusb_unlock_events(drvc->sr_ctx->libusb_ctx);
+}
 
 SR_PRIV int dsl_destroy_device(struct sr_dev_inst *sdi)
 { 
@@ -2715,6 +2895,7 @@ SR_PRIV int dsl_destroy_device(struct sr_dev_inst *sdi)
     }
 
     sr_dev_inst_free(sdi);
+    return SR_OK;
 }
 
 SR_PRIV int sr_option_value_to_code(int config_id, const char *value, const struct lang_text_map_item *array, int num)
@@ -2775,18 +2956,35 @@ Err:
     return SR_ERR;
 }
 
-SR_PRIV gboolean dsl_isSecuReady(const struct sr_dev_inst *sdi)
+/*
+ * Waits for the security block to be ready for the next step. This gave up
+ * after 8 reads that found it not ready, in all steps together: with the
+ * 10 ms wait of every read (command_ctl_rd()) about 80 ms, but with a shorter
+ * DSVIEW_USB_READ_DELAY_US only a few milliseconds, and the check then failed
+ * on a working device. Now each step gives up only after at least
+ * SECU_TRY_CNT reads and at least DSL_SECU_WAIT_MS, so it waits no less than
+ * before whatever the delay. A read that fails ends the wait at once, instead
+ * of counting as "not ready".
+ */
+static int dsl_secu_wait_ready(const struct sr_dev_inst *sdi)
 {
-    uint8_t temp;
-    if (dsl_rd_reg(sdi, SEC_CTRL_ADDR, &temp) != SR_OK) goto Err;
+    const gint64 deadline = g_get_monotonic_time() + (gint64)DSL_SECU_WAIT_MS * 1000;
+    int reads = 0;
+    uint8_t ctrl;
 
-    if (temp & bmSECU_READY)
-        return TRUE;
-    else
-        return FALSE;
-Err:
-    sr_err("Sent dsl_rd_reg(SEC_XXX_ADDR) command failed.");
-    return FALSE;
+    while (1) {
+        if (dsl_rd_reg(sdi, SEC_CTRL_ADDR, &ctrl) != SR_OK) {
+            sr_err("Security check: failed to read the security status.");
+            return SR_ERR;
+        }
+        if (ctrl & bmSECU_READY)
+            return SR_OK;
+        if (++reads >= SECU_TRY_CNT && g_get_monotonic_time() >= deadline) {
+            sr_err("Get security ready failed.");
+            return SR_ERR;
+        }
+        g_usleep(DSL_POLL_PAUSE_US);
+    }
 }
 
 SR_PRIV gboolean dsl_isSecuPass(const struct sr_dev_inst *sdi)
@@ -2822,8 +3020,6 @@ Err:
  */
 SR_PRIV int dsl_secuCheck(const struct sr_dev_inst *sdi, uint16_t* encryption, int steps)
 {
-    int tryCnt = SECU_TRY_CNT;
-
     dsl_secuReset(sdi);
     if (dsl_isSecuPass(sdi))
         return SR_ERR;
@@ -2831,12 +3027,8 @@ SR_PRIV int dsl_secuCheck(const struct sr_dev_inst *sdi, uint16_t* encryption, i
     while(steps--) {
         if (dsl_isSecuPass(sdi))
             return SR_ERR;
-        while(!dsl_isSecuReady(sdi)) {
-            if (tryCnt-- == 0) {
-                sr_err("Get security ready failed.");
-                return SR_ERR;
-            }
-        }
+        if (dsl_secu_wait_ready(sdi) != SR_OK)
+            return SR_ERR;
         if (dsl_secuRead(sdi) != 0)
             return SR_ERR;
         dsl_secuWrite(sdi, SECU_CHECK, encryption[steps]);

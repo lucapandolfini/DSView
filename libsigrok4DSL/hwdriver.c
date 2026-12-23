@@ -149,7 +149,7 @@ SR_PRIV int sr_driver_init(struct sr_context *ctx, struct sr_dev_driver *driver)
 	}
 
 	sr_detail("Initializing driver '%s'.", driver->name);
-	if ((ret = driver->init(ctx)) < 0)
+	if ((ret = driver->init(ctx)) != SR_OK)
 		sr_err("Failed to initialize the driver: %d.", ret);
 
 	return ret;

@@ -352,20 +352,17 @@ jobs:
           name: DSView-${{ env.DSVIEW_VERSION }}-windows-x86_64-setup.exe
           path: installer/windows/Output/DSView-${{ env.DSVIEW_VERSION }}-windows-x86_64-setup.exe
 
-  # Files are published only for a release. To make one: raise DS_FIX_REVISION
-  # (or the version) in CMakeLists.txt, commit, and push a tag named after it,
-  # e.g. 1.6.3-Fix-v1, either with git or by creating the release on GitHub's
-  # Releases page, which pushes the tag. Pushes to master and pull requests
-  # only build the files; each run keeps them on its own page.
-
-  # Fails at once, before the builds finish, if the tag doesn't name the
-  # version CMakeLists.txt builds (the version the app and the .deb show).
   macos:
     name: macOS (Apple Silicon app)
     # The app needs the macOS version Homebrew built its libraries for, so
     # build on the oldest macOS Homebrew still has packages for (Qt and
-    # Python dropped macOS 14).
-    runs-on: macos-26
+    # Python dropped macOS 14). On macos-26 the app would need macOS 26.
+    #
+    # GitHub is short of macOS arm64 machines: a job may wait 15 minutes and
+    # be cancelled without one ("not acquired by Runner of type hosted").
+    # Releases don't wait for it (see release-macos below), and the "Retry
+    # macOS" workflow re-runs it when that happens.
+    runs-on: macos-15
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
@@ -414,6 +411,14 @@ jobs:
             sudo mv /opt/homebrew-hidden /opt/homebrew
           fi
 
+  # Files are published only for a release. To make one: raise DS_FIX_REVISION
+  # (or the version) in CMakeLists.txt, commit, and push a tag named after it,
+  # e.g. 1.6.3-Fix-v1, either with git or by creating the release on GitHub's
+  # Releases page, which pushes the tag. Pushes to master and pull requests
+  # only build the files; each run keeps them on its own page.
+
+  # Fails at once, before the builds finish, if the tag doesn't name the
+  # version CMakeLists.txt builds (the version the app and the .deb show).
   check-tag:
     name: Check the release tag
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
@@ -438,9 +443,11 @@ jobs:
           fi
           echo "Tag ${GITHUB_REF_NAME} matches CMakeLists.txt."
 
+  # The Linux and Windows files, as soon as they are built. The macOS disk
+  # image follows in release-macos, whenever GitHub gives its job a machine.
   release:
     name: Publish release
-    needs: [check-tag, linux, windows, macos]
+    needs: [check-tag, linux, windows]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -457,6 +464,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
+          # The disk image, if its job happened to finish first, is
+          # release-macos's to publish.
+          rm -f artifacts/*.dmg
           ls -l artifacts
           if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             # Created on the Releases page: add the files to it, keeping its
@@ -470,3 +480,30 @@ jobs:
               --generate-notes \
               --verify-tag
           fi
+
+  # Adds the macOS disk image to the release the release job published. If
+  # GitHub gives the macOS job no machine, only this part waits: the "Retry
+  # macOS" workflow re-runs the macOS job and this one with it, and "Re-run
+  # failed jobs" on the run's page does the same by hand.
+  release-macos:
+    name: Publish the macOS disk image
+    needs: [check-tag, release, macos]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the disk image
+        uses: actions/download-artifact@v7
+        with:
+          pattern: "*-macos-arm64.dmg"
+          path: artifacts
+          merge-multiple: true
+
+      - name: Add it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l artifacts
+          gh release upload "${GITHUB_REF_NAME}" artifacts/*.dmg --clobber \
+            --repo "${GITHUB_REPOSITORY}"

@@ -1,0 +1,96 @@
+name: Retry macOS
+
+# GitHub is short of macOS arm64 machines: a macOS job can wait about 15
+# minutes and be cancelled without ever getting one, with the annotation "The
+# job was not acquired by Runner of type hosted even after multiple attempts".
+# When a Build run ends that way, this re-runs its failed jobs (the macOS job
+# and those waiting on it, such as release-macos), until the macOS job gets a
+# machine or the run reaches MAX_ATTEMPTS. A job cancelled by hand, or one that
+# failed in its own steps, is left alone.
+#
+# The re-run uses the Build workflow as it was in the run's commit, so this
+# also helps runs of older commits and tags, from the next re-run on.
+
+on:
+  workflow_run:
+    workflows: [ "Build" ]
+    types: [ completed ]
+
+permissions:
+  actions: write
+  checks: read
+
+# One retry loop per Build run.
+concurrency:
+  group: retry-macos-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Re-run macOS jobs GitHub gave no machine
+    if: github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      MAX_ATTEMPTS: 12
+    steps:
+      - name: Re-run while GitHub gives the macOS job no machine
+        run: |
+          set -euo pipefail
+          # Each starved attempt takes about 15 minutes; leave the job time to
+          # finish within its own limit.
+          deadline=$((SECONDS + 320 * 60))
+          while :; do
+            run="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}")"
+            status="$(jq -r .status <<<"${run}")"
+            attempt="$(jq -r .run_attempt <<<"${run}")"
+            if [ "${status}" != completed ]; then
+              if [ "${SECONDS}" -ge "${deadline}" ]; then
+                echo "Attempt ${attempt} is still running; stopping here."
+                exit 0
+              fi
+              sleep 60
+              continue
+            fi
+
+            job="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${attempt}/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name | startswith("macOS"))][0] // empty | "\(.id) \(.conclusion)"')"
+            if [ -z "${job}" ]; then
+              echo "Attempt ${attempt} has no macOS job."
+              exit 0
+            fi
+            read -r job_id conclusion <<<"${job}"
+            if [ "${conclusion}" = success ]; then
+              echo "Attempt ${attempt}: the macOS job ran."
+              exit 0
+            fi
+            if [ "${conclusion}" != cancelled ] && [ "${conclusion}" != failure ]; then
+              echo "Attempt ${attempt}: the macOS job ended as ${conclusion}; nothing to retry."
+              exit 0
+            fi
+            notes="$(gh api "repos/${REPO}/check-runs/${job_id}/annotations" --jq '.[].message')"
+            if ! grep -q 'was not acquired by Runner' <<<"${notes}"; then
+              echo "Attempt ${attempt}: the macOS job ended as ${conclusion} for another reason; leaving it."
+              exit 0
+            fi
+            if [ "${attempt}" -ge "${MAX_ATTEMPTS}" ]; then
+              echo "::warning::Attempt ${attempt}: GitHub still gave the macOS job no machine; stopping at ${MAX_ATTEMPTS} attempts. Use \"Re-run failed jobs\" on the run's page to try again."
+              exit 0
+            fi
+            if [ "${SECONDS}" -ge "${deadline}" ]; then
+              echo "Out of time; use \"Re-run failed jobs\" on the run's page to try again."
+              exit 0
+            fi
+
+            echo "Attempt ${attempt}: GitHub gave the macOS job no machine; re-running the failed jobs."
+            gh api -X POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs" >/dev/null
+            # Until the run shows the new attempt as started.
+            for _ in $(seq 1 30); do
+              sleep 10
+              now="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '"\(.run_attempt) \(.status)"')"
+              [ "${now}" != "${attempt} completed" ] && break
+            done
+          done
